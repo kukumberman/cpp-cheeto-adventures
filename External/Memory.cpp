@@ -1,4 +1,3 @@
-#include <iostream>
 #include "Memory.h"
 
 void Memory::PatchEx(const HANDLE hProcess, BYTE* const destination, const BYTE* source, const size_t size)
@@ -17,16 +16,44 @@ void Memory::NopEx(const HANDLE hProcess, BYTE* const destination, const size_t 
     delete[] nopBytes;
 }
 
-size_t Memory::GetComboLength(const char* combopattern)
+void Memory::ParsePattern(const char* combo, std::vector<char>& pattern, std::vector<char>& mask)
 {
-    //return ceil(strlen(combopattern) / 3) + 1;
-    return (strlen(combopattern) + 1) / 3;
+    for (unsigned int i = 0; i < strlen(combo); i++)
+    {
+        if (combo[i] == ' ')
+        {
+            continue;
+        }
+        else if (combo[i] == '?')
+        {
+            pattern.push_back('0');
+            mask.push_back('?');
+
+            if ((WORD)combo[i] == '??')
+            {
+                i += 2;
+            }
+            else
+            {
+                i += 1;
+            }
+        }
+        else
+        {
+            char byte = (char)strtol(&combo[i], 0, 16);
+            pattern.push_back(byte);
+            mask.push_back('x');
+            i += 2;
+        }
+    }
+
+    pattern.push_back('\0');
+    mask.push_back('\0');
 }
 
 void Memory::ParsePattern(const char* combo, char* const pattern, char* const mask)
 {
     size_t patternLen = (strlen(combo) + 1) / 3;
-    //size_t patternLen = GetComboLength(combo);
     
     for (unsigned int i = 0; i < strlen(combo); i++)
     {
