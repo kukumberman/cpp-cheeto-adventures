@@ -170,6 +170,9 @@ char* Memory::PatternScanEx(const HANDLE hProcess, const char* pattern, const ch
 
 char* Memory::FindPatternEx(const HANDLE hProcess, const char* combopattern, char* const start, const char* end)
 {
+    // looks broken
+    // https://bitbucket.org/GH-Rake/patternscan/src/master/patterscan.cpp
+
     size_t patternLen = ((strlen(combopattern) + 1) / 3) + 1;
 
     char* pattern = new char[patternLen];
