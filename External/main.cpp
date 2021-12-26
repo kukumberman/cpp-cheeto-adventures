@@ -186,7 +186,7 @@ void UnityHack()
     }
 
     std::cout << "Found!" << std::endl;
-    std::cout << value << std::endl;
+    //std::cout << value << std::endl;
 
     BYTE* weaponAccuracyShot = (BYTE*)(value + 0x468);      // WeaponAccuracy:Shoot - spread
     BYTE* fpsControllerAddRecoil = (BYTE*)(value + 0x1300); // FPController:AddRecoil - euler angles
@@ -212,6 +212,8 @@ void UnityHack()
                 Memory::PatchEx(hProcess, fpsControllerAddRecoil, (BYTE*)"\x41\xff\xd3", 3);
                 Memory::PatchEx(hProcess, recoilSimulatorFire, (BYTE*)"\x41\xff\xd3", 3);
             }
+
+            std::cout << "Is enabled: " << (isNopped ? "yes" : "no") << std::endl;
         }
         else if (GetAsyncKeyState(VK_END) & 1)
         {
