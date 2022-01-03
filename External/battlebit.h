@@ -54,8 +54,8 @@ namespace battlebit
         return false;
     }
 
-	void Run()
-	{
+    void RunOld()
+    {
         PROCESSENTRY32 processModule;
 
         if (!Process::FindProcess("BattleBit.exe", processModule))
@@ -131,5 +131,98 @@ namespace battlebit
         }
 
         std::cout << "Finish" << std::endl;
+    }
+
+	void RunNew()
+	{
+        PROCESSENTRY32 processModule;
+
+        if (!Process::FindProcess("BattleBit.exe", processModule))
+        {
+            std::cout << "Unable to find the process!" << std::endl;
+            getchar();
+            return;
+        }
+
+        HANDLE m_ProcessHandle = OpenProcess(PROCESS_ALL_ACCESS, false, processModule.th32ProcessID);
+
+        uintptr_t start = 0;
+        uintptr_t end = 0;
+
+        start = 0x0;
+        end = 0x7fffffffffff;
+
+        const char* signature = "40 55 53 48 8d 6c 24 ? 48 81 ec ? ? ? ? 80 3d ? ? ? ? ? 48 8b d9 75 ? 8b 0d ? ? ? ? e8 ? ? ? ? c6 05 ? ? ? ? ? 48 8b 83";
+
+        std::vector<char> pattern;
+        std::vector<char> mask;
+        Memory::ParsePattern(signature, pattern, mask);
+
+        char* value = Memory::PatternScanEx(m_ProcessHandle, pattern.data(), mask.data(), (char*)start, (char*)end);
+
+        if (value == nullptr)
+        {
+            std::cout << "Not found" << std::endl;
+            getchar();
+            return;
+        }
+
+        std::cout << "Found!" << std::endl;
+
+        std::cout << uintptr_t(value) << std::endl;
+
+        BYTE* weaponAccuracyShot = (BYTE*)(value + 0x347);      // WeaponAccuracy:Shoot - spread
+        BYTE* fpsControllerAddRecoil = (BYTE*)(value + 0xCFE);  // FPController:AddRecoil - euler angles
+        BYTE* recoilSimulatorFire = (BYTE*)(value + 0xD27);     // RecoilSimulator:Fire - weapon procedural animation
+
+        std::cout << std::hex << "0x" << std::uintptr_t(weaponAccuracyShot) << std::dec << std::endl;
+        std::cout << std::hex << "0x" << std::uintptr_t(fpsControllerAddRecoil) << std::dec << std::endl;
+        std::cout << std::hex << "0x" << std::uintptr_t(recoilSimulatorFire) << std::dec << std::endl;
+
+        BYTE bufferSpread[5];
+        BYTE bufferAngles[5];
+        BYTE bufferAnim[5];
+        
+        ReadProcessMemory(m_ProcessHandle, (LPCVOID)weaponAccuracyShot, &bufferSpread, 5, 0);
+        ReadProcessMemory(m_ProcessHandle, (LPCVOID)fpsControllerAddRecoil, &bufferAngles, 5, 0);
+        ReadProcessMemory(m_ProcessHandle, (LPCVOID)recoilSimulatorFire, &bufferAnim, 5, 0);
+
+        bool isNopped = false;
+
+        while (true)
+        {
+            if (GetAsyncKeyState(VK_NUMPAD5) & 1)
+            {
+                isNopped = !isNopped;
+
+                if (isNopped)
+                {
+                    Memory::NopEx(m_ProcessHandle, weaponAccuracyShot, 5);
+                    Memory::NopEx(m_ProcessHandle, fpsControllerAddRecoil, 5);
+                    Memory::NopEx(m_ProcessHandle, recoilSimulatorFire, 5);
+                }
+                else
+                {
+                    Memory::PatchEx(m_ProcessHandle, weaponAccuracyShot, bufferSpread, 5);
+                    Memory::PatchEx(m_ProcessHandle, fpsControllerAddRecoil, bufferAngles, 5);
+                    Memory::PatchEx(m_ProcessHandle, recoilSimulatorFire, bufferAnim, 5);
+                }
+
+                std::cout << "Is enabled: " << (isNopped ? "yes" : "no") << std::endl;
+            }
+            else if (GetAsyncKeyState(VK_END) & 1)
+            {
+                break;
+            }
+
+            Sleep(10);
+        }
+
+        std::cout << "Finish" << std::endl;
 	}
+
+    void Run()
+    {
+        RunNew();
+    }
 }
