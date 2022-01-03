@@ -146,11 +146,24 @@ namespace battlebit
 
         HANDLE m_ProcessHandle = OpenProcess(PROCESS_ALL_ACCESS, false, processModule.th32ProcessID);
 
+        MODULEENTRY32 gameAssemblyModule;
+        if (!Process::GetProcessModule(processModule.th32ProcessID, "GameAssembly.dll", gameAssemblyModule))
+        {
+            std::cout << "Unable to find GameAssembly.dll" << std::endl;
+            getchar();
+            return;
+        }
+
+        uintptr_t gameAssemblyBaseAddress = (uintptr_t)gameAssemblyModule.modBaseAddr;
+
         uintptr_t start = 0;
         uintptr_t end = 0;
 
-        start = 0x0;
-        end = 0x7fffffffffff;
+        // it constantly finds the signature since function is inside module
+        start = gameAssemblyBaseAddress;
+        end = gameAssemblyBaseAddress + gameAssemblyModule.modBaseSize;
+
+        // or instead of pattern scanning use GameAssembly.dll+3eda30 offset to find function base
 
         const char* signature = "40 55 53 48 8d 6c 24 ? 48 81 ec ? ? ? ? 80 3d ? ? ? ? ? 48 8b d9 75 ? 8b 0d ? ? ? ? e8 ? ? ? ? c6 05 ? ? ? ? ? 48 8b 83";
 
@@ -169,15 +182,14 @@ namespace battlebit
 
         std::cout << "Found!" << std::endl;
 
-        std::cout << uintptr_t(value) << std::endl;
-
         BYTE* weaponAccuracyShot = (BYTE*)(value + 0x347);      // WeaponAccuracy:Shoot - spread
         BYTE* fpsControllerAddRecoil = (BYTE*)(value + 0xCFE);  // FPController:AddRecoil - euler angles
         BYTE* recoilSimulatorFire = (BYTE*)(value + 0xD27);     // RecoilSimulator:Fire - weapon procedural animation
 
-        std::cout << std::hex << "0x" << std::uintptr_t(weaponAccuracyShot) << std::dec << std::endl;
-        std::cout << std::hex << "0x" << std::uintptr_t(fpsControllerAddRecoil) << std::dec << std::endl;
-        std::cout << std::hex << "0x" << std::uintptr_t(recoilSimulatorFire) << std::dec << std::endl;
+        /*std::cout << std::hex << "0x" << uintptr_t(value) << std::dec << std::endl;
+        std::cout << std::hex << "0x" << uintptr_t(weaponAccuracyShot) << std::dec << std::endl;
+        std::cout << std::hex << "0x" << uintptr_t(fpsControllerAddRecoil) << std::dec << std::endl;
+        std::cout << std::hex << "0x" << uintptr_t(recoilSimulatorFire) << std::dec << std::endl;*/
 
         BYTE bufferSpread[5];
         BYTE bufferAngles[5];
