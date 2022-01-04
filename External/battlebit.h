@@ -3,6 +3,7 @@
 #include <vector>
 #include "Process.h"
 #include "Memory.h"
+#include "Utils.h"
 
 namespace battlebit
 {
@@ -133,6 +134,22 @@ namespace battlebit
         std::cout << "Finish" << std::endl;
     }
 
+    char* ReadUnicodeString(const HANDLE hProcess, const uintptr_t address)
+    {
+        int length = Memory::Read<int>(hProcess, address + 0x10);
+
+        wchar_t* buffer = new wchar_t[length * 2];
+        buffer[length] = '\0'; // it works
+        ReadProcessMemory(hProcess, (LPCVOID)(address + 0x14), buffer, length * 2, 0);
+
+        char* name = TO_CHAR(buffer);
+        //std::wstring name(buffer);
+
+        delete[] buffer;
+
+        return name;
+    }
+
 	void RunNew()
 	{
         PROCESSENTRY32 processModule;
@@ -155,6 +172,104 @@ namespace battlebit
         }
 
         uintptr_t gameAssemblyBaseAddress = (uintptr_t)gameAssemblyModule.modBaseAddr;
+
+        uintptr_t staticBase = Memory::ReadChainEx(m_ProcessHandle, gameAssemblyBaseAddress + 0x18DC010, { 0xB8, 0x0 });
+
+        std::cout << std::hex << staticBase << std::dec << std::endl;
+        std::cout << "1" << std::endl;
+
+        while (true)
+        {
+            uintptr_t localPlayerAddress = staticBase + 0x8;
+
+            uintptr_t localPlayerBase = Memory::Read<uintptr_t>(m_ProcessHandle, localPlayerAddress);
+
+            if (localPlayerBase == 0)
+            {
+                std::cout << "No player found!" << std::endl;
+                Sleep(1000);
+                continue;
+            }
+
+            // playerNetworkBase + 0x58 = NetView (view)
+            // view + 0x48 = NetworkClient (owner)
+            // owner + 0x3c = lastSpawmTime (just for testing)
+            // owner + 0x40 = PlayerStats
+            // owner + 0x50 = nickname
+            // owner + 0x58 = fullname
+            // owner + 0x60 = scroreboardname
+            // owner + 0x68 = chatname
+
+            // 0x10 = string length
+            // 0x14 = string value
+
+            uintptr_t fpManagerBase = Memory::Read<uintptr_t>(m_ProcessHandle, localPlayerBase + 0x20);
+
+            uintptr_t cameraAddress = Memory::Read<uintptr_t>(m_ProcessHandle, fpManagerBase + 0x40) + 0x10;
+            uintptr_t viewMatrixAddress = Memory::Read<uintptr_t>(m_ProcessHandle, cameraAddress) + 0xDC;
+            Matrix4x4 matrix = Memory::Read<Matrix4x4>(m_ProcessHandle, viewMatrixAddress);
+
+            uintptr_t listAddress = Memory::Read<uintptr_t>(m_ProcessHandle, staticBase + 0x18);
+            std::vector<uintptr_t> players = Memory::ReadList<uintptr_t>(m_ProcessHandle, listAddress);
+
+            system("cls");
+
+            /*Vector3 world = { -367, 22, -280 };
+            Vector2 screen;
+
+            if (World2Screen(matrix, { 800, 600 }, world, screen))
+            {
+                printf("%d %d\n", (int)screen.x, (int)screen.y);
+            }*/
+
+            std::cout << std::hex << localPlayerBase << std::dec << std::endl;
+            
+            for (size_t i = 0; i < 4; i++)
+            {
+                int j = i * 4;
+                printf("%-10.2f %-10.2f %-10.2f %-10.2f\n", matrix.v[j], matrix.v[j + 1], matrix.v[j + 2], matrix.v[j + 3]);
+            }
+
+            for (size_t i = 0; i < players.size(); i++)
+            {
+                uintptr_t address = players[i];
+
+                uintptr_t stateAddress = Memory::Read<uintptr_t>(m_ProcessHandle, address + 0x30);
+                PlayerNetworkState state = Memory::Read<PlayerNetworkState>(m_ProcessHandle, stateAddress);
+                uintptr_t viewAddress = Memory::Read<uintptr_t>(m_ProcessHandle, address + 0x58);
+
+                uintptr_t clientAddress = viewAddress + 0x48;
+
+                uintptr_t clientBase = Memory::Read<uintptr_t>(m_ProcessHandle, clientAddress);
+                uintptr_t nicknameAddress = Memory::Read<uintptr_t>(m_ProcessHandle, clientBase + 0x50);
+                
+                /*printf("stateAddress: %llx\n", stateAddress);
+                printf("viewAddress: %llx\n", viewAddress);
+                printf("clientAddress: %llx\n", clientBase);
+                printf("nicknameAddress: %llx\n", nicknameAddress);*/
+
+                int length = Memory::Read<int>(m_ProcessHandle, nicknameAddress + 0x10);
+
+                /*SIZE_T bytesRead = 0;
+                wchar_t* buffer = new wchar_t[length * 2];
+                buffer[length] = '\0'; // it works
+                ReadProcessMemory(m_ProcessHandle, (LPCVOID)(nicknameAddress + 0x14), buffer, length * 2, &bytesRead);
+                //std::wstring name(buffer);
+                delete[] buffer;*/
+
+                //std::wstring name = ReadWideString(m_ProcessHandle, nicknameAddress);
+                char* name = ReadUnicodeString(m_ProcessHandle, nicknameAddress);
+
+                Vector3 pos = state.ServerPosition;
+                printf("%zd: %llx [%d] (%.2f, %.2f, %.2f) %s \n", i, stateAddress, state.isFriendly, pos.x, pos.y, pos.z, name);
+
+                delete name;
+            }
+
+            Sleep(500);
+        }
+
+        // no recoil shit
 
         uintptr_t start = 0;
         uintptr_t end = 0;
