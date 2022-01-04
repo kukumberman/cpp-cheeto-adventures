@@ -6,6 +6,39 @@
 
 namespace Memory
 {
+	template <typename T>
+	void Write(const HANDLE hProcess, const uintptr_t address, const T value)
+	{
+		WriteProcessMemory(hProcess, (LPCVOID)address, &value, sizeof(T), 0);
+	}
+
+	template<typename T>
+	T Read(const HANDLE hProcess, const uintptr_t address)
+	{
+		T buffer;
+		ReadProcessMemory(hProcess, (LPCVOID)address, &buffer, sizeof(T), 0);
+		return buffer;
+	}
+
+	template<typename T>
+	std::vector<T> ReadList(const HANDLE hProcess, const uintptr_t address)
+	{
+		std::vector<T> items;
+
+		int count = Read<int>(hProcess, address + 0x18);
+
+		uintptr_t base = Read<uintptr_t>(hProcess, address + 0x10) + 0x20;
+
+		for (size_t i = 0; i < count; i++)
+		{
+			T item = Read<T>(hProcess, base + i * 0x8);
+			items.push_back(item);
+		}
+
+		return items;
+	}
+
+	uintptr_t ReadChainEx(const HANDLE hProcess, const uintptr_t base, const std::vector<unsigned int> offsets);
 	void PatchEx(const HANDLE hProcess, BYTE* const destination, const BYTE* source, const size_t size);
 	void NopEx(const HANDLE hProcess, BYTE* const destination, const size_t size);
 	

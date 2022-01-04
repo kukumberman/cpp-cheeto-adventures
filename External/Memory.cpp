@@ -1,5 +1,18 @@
 #include "Memory.h"
 
+uintptr_t Memory::ReadChainEx(const HANDLE hProcess, const uintptr_t base, const std::vector<unsigned int> offsets)
+{
+    uintptr_t address = base;
+
+    for (unsigned int i = 0; i < offsets.size(); i++)
+    {
+        ReadProcessMemory(hProcess, (LPCVOID)address, &address, sizeof(address), 0);
+        address += offsets[i];
+    }
+
+    return address;
+}
+
 void Memory::PatchEx(const HANDLE hProcess, BYTE* const destination, const BYTE* source, const size_t size)
 {
     DWORD currentProtection;
