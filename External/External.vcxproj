@@ -148,6 +148,7 @@
   <ItemGroup>
     <ClInclude Include="battlebit.h" />
     <ClInclude Include="Memory.h" />
+    <ClInclude Include="MemoryContext.h" />
     <ClInclude Include="Process.h" />
     <ClInclude Include="Utils.h" />
   </ItemGroup>
