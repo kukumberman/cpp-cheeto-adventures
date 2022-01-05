@@ -4,6 +4,7 @@
 #include "Process.h"
 #include "Memory.h"
 #include "Utils.h"
+#include "MemoryContext.h"
 
 namespace battlebit
 {
@@ -134,6 +135,22 @@ namespace battlebit
         std::cout << "Finish" << std::endl;
     }
 
+    void* ReadBytes(const HANDLE hProcess, const uintptr_t address, const int count)
+    {
+        void* buffer = malloc(count);
+        ReadProcessMemory(hProcess, (LPCVOID)address, buffer, count, 0);
+        return buffer;
+    }
+
+    wchar_t* ReadUnityString(const HANDLE hProcess, const uintptr_t address)
+    {
+        int length = Memory::Read<int>(hProcess, address + 0x10);
+        void* buffer = ReadBytes(hProcess, address + 0x14, length * 2);
+        auto* b = static_cast<wchar_t*>(buffer);
+        b[length] = '\0';
+        return b;
+    }
+
     char* ReadUnicodeString(const HANDLE hProcess, const uintptr_t address)
     {
         int length = Memory::Read<int>(hProcess, address + 0x10);
@@ -171,18 +188,24 @@ namespace battlebit
             return;
         }
 
+        // used for getting window size
+        MODULEENTRY32 gameoverlayrenderer;
+        Process::GetProcessModule(processModule.th32ProcessID, "gameoverlayrenderer64.dll", gameoverlayrenderer);
+        uintptr_t gameoverlayrendererBase = (uintptr_t)gameoverlayrenderer.modBaseAddr;
+
+        MemoryContext memory(m_ProcessHandle);
+
         uintptr_t gameAssemblyBaseAddress = (uintptr_t)gameAssemblyModule.modBaseAddr;
 
-        uintptr_t staticBase = Memory::ReadChainEx(m_ProcessHandle, gameAssemblyBaseAddress + 0x18DC010, { 0xB8, 0x0 });
+        uintptr_t staticBase = memory.ReadChain(gameAssemblyBaseAddress + 0x18DD048, { 0xB8, 0x0 });
 
         std::cout << std::hex << staticBase << std::dec << std::endl;
-        std::cout << "1" << std::endl;
 
         while (true)
         {
             uintptr_t localPlayerAddress = staticBase + 0x8;
 
-            uintptr_t localPlayerBase = Memory::Read<uintptr_t>(m_ProcessHandle, localPlayerAddress);
+            uintptr_t localPlayerBase = memory.Read<uintptr_t>(localPlayerAddress);
 
             if (localPlayerBase == 0)
             {
@@ -200,27 +223,30 @@ namespace battlebit
             // owner + 0x60 = scroreboardname
             // owner + 0x68 = chatname
 
-            // 0x10 = string length
-            // 0x14 = string value
+            uintptr_t fpManagerBase = memory.Read<uintptr_t>(localPlayerBase + 0x20);
 
-            uintptr_t fpManagerBase = Memory::Read<uintptr_t>(m_ProcessHandle, localPlayerBase + 0x20);
+            uintptr_t cameraAddress = memory.Read<uintptr_t>(fpManagerBase + 0x40) + 0x10;
+            uintptr_t viewMatrixAddress = memory.Read<uintptr_t>(cameraAddress) + 0xDC;
+            Matrix4x4 matrix = memory.Read<Matrix4x4>(viewMatrixAddress);
 
-            uintptr_t cameraAddress = Memory::Read<uintptr_t>(m_ProcessHandle, fpManagerBase + 0x40) + 0x10;
-            uintptr_t viewMatrixAddress = Memory::Read<uintptr_t>(m_ProcessHandle, cameraAddress) + 0xDC;
-            Matrix4x4 matrix = Memory::Read<Matrix4x4>(m_ProcessHandle, viewMatrixAddress);
-
-            uintptr_t listAddress = Memory::Read<uintptr_t>(m_ProcessHandle, staticBase + 0x18);
+            uintptr_t listAddress = memory.Read<uintptr_t>(staticBase + 0x18);
             std::vector<uintptr_t> players = Memory::ReadList<uintptr_t>(m_ProcessHandle, listAddress);
 
             system("cls");
 
-            /*Vector3 world = { -367, 22, -280 };
-            Vector2 screen;
+            Vector2Int windowSize = memory.Read<Vector2Int>(gameoverlayrendererBase + 0x1941A4);
+            printf("Window size: (%d, %d)\n", windowSize.x, windowSize.y);
 
-            if (World2Screen(matrix, { 800, 600 }, world, screen))
+            Vector3 world = { -367, 22, -280 };
+            Vector2 viewportPos;
+
+            Vector2 screenSize = { 800, 600 };
+
+            if (World2Viewport(matrix, world, viewportPos))
             {
-                printf("%d %d\n", (int)screen.x, (int)screen.y);
-            }*/
+                Vector2 screen = Viewport2Screen(viewportPos, screenSize);
+                printf("(%d, %d) (%.2f, %.2f)\n", (int)(screen.x), (int)(screen.y), viewportPos.x, viewportPos.y);
+            }
 
             std::cout << std::hex << localPlayerBase << std::dec << std::endl;
             
@@ -234,30 +260,19 @@ namespace battlebit
             {
                 uintptr_t address = players[i];
 
-                uintptr_t stateAddress = Memory::Read<uintptr_t>(m_ProcessHandle, address + 0x30);
-                PlayerNetworkState state = Memory::Read<PlayerNetworkState>(m_ProcessHandle, stateAddress);
-                uintptr_t viewAddress = Memory::Read<uintptr_t>(m_ProcessHandle, address + 0x58);
+                uintptr_t stateAddress = memory.Read<uintptr_t>(address + 0x30);
+                PlayerNetworkState state = memory.Read<PlayerNetworkState>(stateAddress);
+                uintptr_t netViewAddress = memory.Read<uintptr_t>(address + 0x58);
 
-                uintptr_t clientAddress = viewAddress + 0x48;
+                uintptr_t networkClientBase = memory.Read<uintptr_t>(netViewAddress + 0x48);
 
-                uintptr_t clientBase = Memory::Read<uintptr_t>(m_ProcessHandle, clientAddress);
-                uintptr_t nicknameAddress = Memory::Read<uintptr_t>(m_ProcessHandle, clientBase + 0x50);
+                uintptr_t nicknameAddress = memory.Read<uintptr_t>(networkClientBase + 0x50);
                 
                 /*printf("stateAddress: %llx\n", stateAddress);
                 printf("viewAddress: %llx\n", viewAddress);
                 printf("clientAddress: %llx\n", clientBase);
                 printf("nicknameAddress: %llx\n", nicknameAddress);*/
 
-                int length = Memory::Read<int>(m_ProcessHandle, nicknameAddress + 0x10);
-
-                /*SIZE_T bytesRead = 0;
-                wchar_t* buffer = new wchar_t[length * 2];
-                buffer[length] = '\0'; // it works
-                ReadProcessMemory(m_ProcessHandle, (LPCVOID)(nicknameAddress + 0x14), buffer, length * 2, &bytesRead);
-                //std::wstring name(buffer);
-                delete[] buffer;*/
-
-                //std::wstring name = ReadWideString(m_ProcessHandle, nicknameAddress);
                 char* name = ReadUnicodeString(m_ProcessHandle, nicknameAddress);
 
                 Vector3 pos = state.ServerPosition;
@@ -266,7 +281,7 @@ namespace battlebit
                 delete name;
             }
 
-            Sleep(500);
+            Sleep(100);
         }
 
         // no recoil shit
@@ -278,7 +293,7 @@ namespace battlebit
         start = gameAssemblyBaseAddress;
         end = gameAssemblyBaseAddress + gameAssemblyModule.modBaseSize;
 
-        // or instead of pattern scanning use GameAssembly.dll+3eda30 offset to find function base
+        // or instead of pattern scanning use GameAssembly.dll+3eda30 offset to find function base (outdated since update)
 
         const char* signature = "40 55 53 48 8d 6c 24 ? 48 81 ec ? ? ? ? 80 3d ? ? ? ? ? 48 8b d9 75 ? 8b 0d ? ? ? ? e8 ? ? ? ? c6 05 ? ? ? ? ? 48 8b 83";
 
@@ -286,9 +301,9 @@ namespace battlebit
         std::vector<char> mask;
         Memory::ParsePattern(signature, pattern, mask);
 
-        char* value = Memory::PatternScanEx(m_ProcessHandle, pattern.data(), mask.data(), (char*)start, (char*)end);
+        uintptr_t value = memory.PatternScanEx(pattern.data(), mask.data(), start, end);
 
-        if (value == nullptr)
+        if (value == 0)
         {
             std::cout << "Not found" << std::endl;
             getchar();
@@ -296,10 +311,11 @@ namespace battlebit
         }
 
         std::cout << "Found!" << std::endl;
+        std::cout << std::hex << value << std::dec << std::endl;
 
-        BYTE* weaponAccuracyShot = (BYTE*)(value + 0x347);      // WeaponAccuracy:Shoot - spread
-        BYTE* fpsControllerAddRecoil = (BYTE*)(value + 0xCFE);  // FPController:AddRecoil - euler angles
-        BYTE* recoilSimulatorFire = (BYTE*)(value + 0xD27);     // RecoilSimulator:Fire - weapon procedural animation
+        uintptr_t weaponAccuracyShot = value + 0x347;      // WeaponAccuracy:Shoot - spread
+        uintptr_t fpsControllerAddRecoil = value + 0xCFE;  // FPController:AddRecoil - euler angles
+        uintptr_t recoilSimulatorFire = value + 0xD27;     // RecoilSimulator:Fire - weapon procedural animation
 
         /*std::cout << std::hex << "0x" << uintptr_t(value) << std::dec << std::endl;
         std::cout << std::hex << "0x" << uintptr_t(weaponAccuracyShot) << std::dec << std::endl;
@@ -310,6 +326,7 @@ namespace battlebit
         BYTE bufferAngles[5];
         BYTE bufferAnim[5];
         
+        // todo refactor
         ReadProcessMemory(m_ProcessHandle, (LPCVOID)weaponAccuracyShot, &bufferSpread, 5, 0);
         ReadProcessMemory(m_ProcessHandle, (LPCVOID)fpsControllerAddRecoil, &bufferAngles, 5, 0);
         ReadProcessMemory(m_ProcessHandle, (LPCVOID)recoilSimulatorFire, &bufferAnim, 5, 0);
@@ -324,15 +341,15 @@ namespace battlebit
 
                 if (isNopped)
                 {
-                    Memory::NopEx(m_ProcessHandle, weaponAccuracyShot, 5);
-                    Memory::NopEx(m_ProcessHandle, fpsControllerAddRecoil, 5);
-                    Memory::NopEx(m_ProcessHandle, recoilSimulatorFire, 5);
+                    memory.NopEx(weaponAccuracyShot, 5);
+                    memory.NopEx(fpsControllerAddRecoil, 5);
+                    memory.NopEx(recoilSimulatorFire, 5);
                 }
                 else
                 {
-                    Memory::PatchEx(m_ProcessHandle, weaponAccuracyShot, bufferSpread, 5);
-                    Memory::PatchEx(m_ProcessHandle, fpsControllerAddRecoil, bufferAngles, 5);
-                    Memory::PatchEx(m_ProcessHandle, recoilSimulatorFire, bufferAnim, 5);
+                    memory.PatchEx(weaponAccuracyShot, bufferSpread, 5);
+                    memory.PatchEx(fpsControllerAddRecoil, bufferAngles, 5);
+                    memory.PatchEx(recoilSimulatorFire, bufferAnim, 5);
                 }
 
                 std::cout << "Is enabled: " << (isNopped ? "yes" : "no") << std::endl;
