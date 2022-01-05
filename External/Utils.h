@@ -7,9 +7,19 @@ struct Vector3
     float x, y, z;
 };
 
+struct Vector4
+{
+    float x, y, z, w;
+};
+
 struct Vector2
 {
     float x, y;
+};
+
+struct Vector2Int
+{
+    int x, y;
 };
 
 struct Matrix4x4
@@ -17,7 +27,7 @@ struct Matrix4x4
     float v[16];
 };
 
-bool World2Screen(const float matrix[16], const Vector2 screenSize, const Vector3 worldPos, Vector2& screenPos)
+bool World2Viewport(const float matrix[16], const Vector3 worldPos, Vector2& viewportPos)
 {
     float w = matrix[3] * worldPos.x + matrix[7] * worldPos.y + matrix[11] * worldPos.z + matrix[15];
 
@@ -31,15 +41,24 @@ bool World2Screen(const float matrix[16], const Vector2 screenSize, const Vector
     clipCoords.y = matrix[1] * worldPos.x + matrix[5] * worldPos.y + matrix[9] * worldPos.z + matrix[13];
     clipCoords.z = matrix[2] * worldPos.x + matrix[6] * worldPos.y + matrix[10] * worldPos.z + matrix[14];
 
-    screenPos.x = (screenSize.x * 0.5f) * (1.f + clipCoords.x / w);
-    screenPos.y = (screenSize.y * 0.5f) * (1.f - clipCoords.y / w);
+    // w2s original calculation
+    /*screenPos.x = (screenSize.x * 0.5f) * (1.f + clipCoords.x / w);
+    screenPos.y = (screenSize.y * 0.5f) * (1.f - clipCoords.y / w);*/
+
+    viewportPos.x = 0.5f * (1.f + clipCoords.x / w);
+    viewportPos.y = 0.5f * (1.f - clipCoords.y / w);
 
     return true;
 }
 
-bool World2Screen(const Matrix4x4 matrix, const Vector2 screenSize, const Vector3 worldPos, Vector2& screenPos)
+bool World2Viewport(const Matrix4x4 matrix, const Vector3 worldPos, Vector2& viewportPos)
 {
-    return World2Screen(matrix.v, screenSize, worldPos, screenPos);
+    return World2Viewport(matrix.v, worldPos, viewportPos);
+}
+
+Vector2 Viewport2Screen(const Vector2 vieportPos, const Vector2 screenSize)
+{
+    return Vector2{ vieportPos.x * screenSize.x, vieportPos.y * screenSize.y };
 }
 
 //Convert char* to wchar_t*
