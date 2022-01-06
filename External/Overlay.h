@@ -85,6 +85,11 @@ public:
         m_Actions.push_back(entry);
     }
 
+    bool InsideScreen(int x, int y)
+    {
+        return x > 0 && x < Width() && y > 0 && y < Height();
+    }
+
     void OnResize()
     {
         if (m_IsCreated)
@@ -169,7 +174,7 @@ public:
             if (msg.message == WM_PAINT)
             {
                 this->Render();
-                std::this_thread::sleep_for(delay);
+                /*std::this_thread::sleep_for(delay);*/
             }
         }
     }

@@ -150,8 +150,11 @@ public:
 
 	static void DrawLine(IDirect3DDevice9Ex* d3dDevice, int x1, int y1, int x2, int y2, int thickness, D3DCOLOR color, bool antialias)
 	{
-		ID3DXLine* line;
-		D3DXCreateLine(d3dDevice, &line);
+		static ID3DXLine* line;
+		if (line == nullptr)
+		{
+			D3DXCreateLine(d3dDevice, &line);
+		}
 
 		D3DXVECTOR2 vertex[2];
 		vertex[0] = D3DXVECTOR2(x1, y1);
@@ -162,13 +165,16 @@ public:
 		line->Begin();
 		line->Draw(vertex, 2, color);
 		line->End();
-		line->Release();
+		//line->Release();
 	}
 
 	static void DrawRect(IDirect3DDevice9Ex* d3dDevice, int x, int y, int width, int height, int thickness, D3DCOLOR color, bool antialias)
 	{
-		ID3DXLine* line;
-		D3DXCreateLine(d3dDevice, &line);
+		static ID3DXLine* line;
+		if (line == nullptr)
+		{
+			D3DXCreateLine(d3dDevice, &line);
+		}
 
 		D3DXVECTOR2 rect[5];
 		rect[0] = D3DXVECTOR2(x, y);
@@ -182,13 +188,16 @@ public:
 		line->Begin();
 		line->Draw(rect, 5, color);
 		line->End();
-		line->Release();
+		//line->Release();
 	}
 
 	static void DrawCircle(IDirect3DDevice9Ex* d3dDevice, int x, int y, int radius, int thickness, D3DCOLOR color, bool antialias)
 	{
-		ID3DXLine* line;
-		D3DXCreateLine(d3dDevice, &line);
+		static ID3DXLine* line;
+		if (line == nullptr)
+		{
+			D3DXCreateLine(d3dDevice, &line);
+		}
 
 		const int count = 30;
 		float step = 360.f / count;
@@ -211,6 +220,6 @@ public:
 		line->Begin();
 		line->Draw(circle, vertexCount, color);
 		line->End();
-		line->Release();
+		//line->Release();
 	}
 };
