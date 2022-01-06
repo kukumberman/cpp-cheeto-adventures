@@ -38,6 +38,26 @@ namespace Memory
 		return items;
 	}
 
+	template<typename T>
+	std::vector<T> ReadArray(const HANDLE hProcess, const uintptr_t address)
+	{
+		std::vector<T> items;
+
+		int count = Read<int>(hProcess, address + 0x18);
+
+		uintptr_t base = address + 0x20;
+
+		int size = sizeof(T);
+
+		for (size_t i = 0; i < count; i++)
+		{
+			T item = Read<T>(hProcess, base + i * size);
+			items.push_back(item);
+		}
+
+		return items;
+	}
+
 	uintptr_t ReadChainEx(const HANDLE hProcess, const uintptr_t base, const std::vector<unsigned int> offsets);
 	void PatchEx(const HANDLE hProcess, BYTE* const destination, const BYTE* source, const size_t size);
 	void NopEx(const HANDLE hProcess, BYTE* const destination, const size_t size);
