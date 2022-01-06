@@ -60,7 +60,7 @@ namespace battlebit
     {
         PROCESSENTRY32 processModule;
 
-        if (!Process::FindProcess("BattleBit.exe", processModule))
+        if (!Process::FindProcess(L"BattleBit.exe", processModule))
         {
             std::cout << "Unable to find the process!" << std::endl;
             getchar();
@@ -147,7 +147,7 @@ namespace battlebit
         int length = Memory::Read<int>(hProcess, address + 0x10);
         void* buffer = ReadBytes(hProcess, address + 0x14, length * 2);
         auto* b = static_cast<wchar_t*>(buffer);
-        b[length] = '\0';
+        //b[length] = '\0'; // it helps if multibyte character set
         return b;
     }
 
@@ -171,7 +171,7 @@ namespace battlebit
 	{
         PROCESSENTRY32 processModule;
 
-        if (!Process::FindProcess("BattleBit.exe", processModule))
+        if (!Process::FindProcess(L"BattleBit.exe", processModule))
         {
             std::cout << "Unable to find the process!" << std::endl;
             getchar();
@@ -181,7 +181,7 @@ namespace battlebit
         HANDLE m_ProcessHandle = OpenProcess(PROCESS_ALL_ACCESS, false, processModule.th32ProcessID);
 
         MODULEENTRY32 gameAssemblyModule;
-        if (!Process::GetProcessModule(processModule.th32ProcessID, "GameAssembly.dll", gameAssemblyModule))
+        if (!Process::GetProcessModule(processModule.th32ProcessID, L"GameAssembly.dll", gameAssemblyModule))
         {
             std::cout << "Unable to find GameAssembly.dll" << std::endl;
             getchar();
@@ -190,14 +190,14 @@ namespace battlebit
 
         // used for getting window size
         MODULEENTRY32 gameoverlayrenderer;
-        Process::GetProcessModule(processModule.th32ProcessID, "gameoverlayrenderer64.dll", gameoverlayrenderer);
+        Process::GetProcessModule(processModule.th32ProcessID, L"gameoverlayrenderer64.dll", gameoverlayrenderer);
         uintptr_t gameoverlayrendererBase = (uintptr_t)gameoverlayrenderer.modBaseAddr;
 
         MemoryContext memory(m_ProcessHandle);
 
         uintptr_t gameAssemblyBaseAddress = (uintptr_t)gameAssemblyModule.modBaseAddr;
 
-        uintptr_t staticBase = memory.ReadChain(gameAssemblyBaseAddress + 0x18DD048, { 0xB8, 0x0 });
+        uintptr_t staticBase = memory.ReadChain(gameAssemblyBaseAddress + 0x18DD018, { 0xB8, 0x0 });
 
         std::cout << std::hex << staticBase << std::dec << std::endl;
 

@@ -4,9 +4,9 @@
 
 namespace Process
 {
-	bool FindProcess(const char* processName, PROCESSENTRY32& entry);
+	bool FindProcess(const wchar_t* processName, PROCESSENTRY32& entry);
 
-	bool GetProcessModule(const DWORD processId, const char* moduleName, MODULEENTRY32& entry);
+	bool GetProcessModule(const DWORD processId, const wchar_t* moduleName, MODULEENTRY32& entry);
 
-	uintptr_t GetModuleBaseAddress(const DWORD processId, const char* moduleName);
+	uintptr_t GetModuleBaseAddress(const DWORD processId, const wchar_t* moduleName);
 }

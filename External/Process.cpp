@@ -1,6 +1,6 @@
 #include "Process.h"
 
-bool Process::FindProcess(const char* processName, PROCESSENTRY32& entry)
+bool Process::FindProcess(const wchar_t* processName, PROCESSENTRY32& entry)
 {
     bool isFound = false;
 
@@ -14,7 +14,7 @@ bool Process::FindProcess(const char* processName, PROCESSENTRY32& entry)
         {
             while (Process32Next(hSnapshot, &entry))
             {
-                if (strcmp(processName, entry.szExeFile) == 0)
+                if (wcscmp(processName, entry.szExeFile) == 0)
                 {
                     isFound = true;
                     break;
@@ -28,7 +28,7 @@ bool Process::FindProcess(const char* processName, PROCESSENTRY32& entry)
     return isFound;
 }
 
-bool Process::GetProcessModule(const DWORD processId, const char* moduleName, MODULEENTRY32& entry)
+bool Process::GetProcessModule(const DWORD processId, const wchar_t* moduleName, MODULEENTRY32& entry)
 {
     bool isFound = false;
 
@@ -42,7 +42,7 @@ bool Process::GetProcessModule(const DWORD processId, const char* moduleName, MO
         {
             while (Module32Next(hSnapshot, &entry))
             {
-                if (strcmp(moduleName, entry.szModule) == 0)
+                if (wcscmp(moduleName, entry.szModule) == 0)
                 {
                     isFound = true;
                     break;
@@ -56,7 +56,7 @@ bool Process::GetProcessModule(const DWORD processId, const char* moduleName, MO
     return isFound;
 }
 
-uintptr_t Process::GetModuleBaseAddress(const DWORD processId, const char* moduleName)
+uintptr_t Process::GetModuleBaseAddress(const DWORD processId, const wchar_t* moduleName)
 {
     uintptr_t address = 0;
 
@@ -69,7 +69,7 @@ uintptr_t Process::GetModuleBaseAddress(const DWORD processId, const char* modul
 
         while (Module32Next(hSnapshot, &entry))
         {
-            if (strcmp(entry.szModule, moduleName) == 0)
+            if (wcscmp(entry.szModule, moduleName) == 0)
             {
                 address = (uintptr_t)entry.modBaseAddr;
                 break;
