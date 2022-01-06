@@ -1,6 +1,7 @@
 #pragma once
 #include <iostream>
 #include <vector>
+#include "Overlay.h"
 #include "Process.h"
 #include "Memory.h"
 #include "Utils.h"
@@ -167,6 +168,193 @@ namespace battlebit
         return name;
     }
 
+    OverlayApp* m_Overlay = nullptr;
+    HANDLE m_ProcessHandle = 0;
+    MemoryContext* m_Memory = nullptr;
+
+    uintptr_t m_GameAssemblyBaseAddress = 0;
+    uintptr_t m_StaticBase = 0;
+
+    bool m_NoRecoil = false;
+
+    BYTE bufferSpread[5];
+    BYTE bufferAngles[5];
+    BYTE bufferAnim[5];
+
+    uintptr_t weaponAccuracyShot;
+    uintptr_t fpsControllerAddRecoil;
+    uintptr_t recoilSimulatorFire;
+
+    bool InitNoRecoil()
+    {
+        uintptr_t start = m_GameAssemblyBaseAddress;
+        uintptr_t end = m_GameAssemblyBaseAddress + 30 * 1000 * 1000;
+
+        // or instead of pattern scanning use GameAssembly.dll+3eda30 offset to find function base (outdated since update)
+
+        const char* signature = "40 55 53 48 8d 6c 24 ? 48 81 ec ? ? ? ? 80 3d ? ? ? ? ? 48 8b d9 75 ? 8b 0d ? ? ? ? e8 ? ? ? ? c6 05 ? ? ? ? ? 48 8b 83";
+
+        std::vector<char> pattern;
+        std::vector<char> mask;
+        Memory::ParsePattern(signature, pattern, mask);
+
+        uintptr_t value = m_Memory->PatternScanEx(pattern.data(), mask.data(), start, end);
+
+        if (value == 0)
+        {
+            std::cout << "Not found" << std::endl;
+            getchar();
+            return false;
+        }
+
+        std::cout << "Found!" << std::endl;
+        std::cout << std::hex << value << std::dec << std::endl;
+
+        weaponAccuracyShot = value + 0x347;      // WeaponAccuracy:Shoot - spread
+        fpsControllerAddRecoil = value + 0xCFE;  // FPController:AddRecoil - euler angles
+        recoilSimulatorFire = value + 0xD27;     // RecoilSimulator:Fire - weapon procedural animation
+
+        // todo refactor
+        ReadProcessMemory(m_ProcessHandle, (LPCVOID)weaponAccuracyShot, &bufferSpread, 5, 0);
+        ReadProcessMemory(m_ProcessHandle, (LPCVOID)fpsControllerAddRecoil, &bufferAngles, 5, 0);
+        ReadProcessMemory(m_ProcessHandle, (LPCVOID)recoilSimulatorFire, &bufferAnim, 5, 0);
+
+        return true;
+    }
+
+    void ToggleRecoil()
+    {
+        m_NoRecoil = !m_NoRecoil;
+
+        if (m_NoRecoil)
+        {
+            m_Memory->NopEx(weaponAccuracyShot, 5);
+            m_Memory->NopEx(fpsControllerAddRecoil, 5);
+            m_Memory->NopEx(recoilSimulatorFire, 5);
+        }
+        else
+        {
+            m_Memory->PatchEx(weaponAccuracyShot, bufferSpread, 5);
+            m_Memory->PatchEx(fpsControllerAddRecoil, bufferAngles, 5);
+            m_Memory->PatchEx(recoilSimulatorFire, bufferAnim, 5);
+        }
+    }
+
+    void Render(OverlayApp* overlay)
+    {
+        overlay->Draw()->Text(50, 50, L"%d", (int)(1 / overlay->DeltaTime()));
+        overlay->Draw()->Line(0, 0, 100, 100);
+    }
+
+    void Keyboard(OverlayApp* overlay)
+    {
+        if (GetAsyncKeyState(VK_NUMPAD2) & 1)
+        {
+            overlay->Close();
+        }
+        else if (GetAsyncKeyState(VK_NUMPAD5) & 1)
+        {
+            ToggleRecoil();
+        }
+    }
+
+    void ReadHandler(OverlayApp* overlay)
+    {
+        Vector2 screenSize = { overlay->Width(), overlay->Height() };
+
+        uintptr_t localPlayerAddress = m_StaticBase + 0x8;
+
+        uintptr_t localPlayerBase = m_Memory->Read<uintptr_t>(localPlayerAddress);
+
+        if (localPlayerBase == 0)
+        {
+            //std::cout << "No player found!" << std::endl;
+            return;
+        }
+
+        // playerNetworkBase + 0x58 = NetView (view)
+        // view + 0x48 = NetworkClient (owner)
+        // owner + 0x3c = lastSpawmTime (just for testing)
+        // owner + 0x40 = PlayerStats
+        // owner + 0x50 = nickname
+        // owner + 0x58 = fullname
+        // owner + 0x60 = scroreboardname
+        // owner + 0x68 = chatname
+
+        uintptr_t fpManagerBase = m_Memory->Read<uintptr_t>(localPlayerBase + 0x20);
+
+        uintptr_t cameraAddress = m_Memory->Read<uintptr_t>(fpManagerBase + 0x40) + 0x10;
+        uintptr_t viewMatrixAddress = m_Memory->Read<uintptr_t>(cameraAddress) + 0xDC;
+        Matrix4x4 matrix = m_Memory->Read<Matrix4x4>(viewMatrixAddress);
+
+        uintptr_t listAddress = m_Memory->Read<uintptr_t>(m_StaticBase + 0x18);
+        std::vector<uintptr_t> players = Memory::ReadList<uintptr_t>(m_ProcessHandle, listAddress);
+
+        //system("cls");
+
+        /*Vector2Int windowSize = m_Memory->Read<Vector2Int>(gameoverlayrendererBase + 0x1941A4);
+        printf("Window size: (%d, %d)\n", windowSize.x, windowSize.y);*/
+
+        /*Vector3 world = { -367, 22, -280 };
+        Vector2 viewportPos;
+
+        Vector2 screenSize = { 800, 600 };
+
+        if (World2Viewport(matrix, world, viewportPos))
+        {
+            Vector2 screen = Viewport2Screen(viewportPos, screenSize);
+            printf("(%d, %d) (%.2f, %.2f)\n", (int)(screen.x), (int)(screen.y), viewportPos.x, viewportPos.y);
+        }*/
+
+        //std::cout << std::hex << localPlayerBase << std::dec << std::endl;
+
+        /*for (size_t i = 0; i < 4; i++)
+        {
+            int j = i * 4;
+            printf("%-10.2f %-10.2f %-10.2f %-10.2f\n", matrix.v[j], matrix.v[j + 1], matrix.v[j + 2], matrix.v[j + 3]);
+        }*/
+
+        for (size_t i = 0; i < players.size(); i++)
+        {
+            uintptr_t address = players[i];
+
+            uintptr_t stateAddress = m_Memory->Read<uintptr_t>(address + 0x30);
+            PlayerNetworkState state = m_Memory->Read<PlayerNetworkState>(stateAddress);
+
+            if (state.isMine) continue;
+            if (state.isFriendly) continue;
+            if (state.isDown) continue;
+
+            uintptr_t netViewAddress = m_Memory->Read<uintptr_t>(address + 0x58);
+
+            uintptr_t networkClientBase = m_Memory->Read<uintptr_t>(netViewAddress + 0x48);
+
+            uintptr_t nicknameAddress = m_Memory->Read<uintptr_t>(networkClientBase + 0x50);
+
+            /*printf("stateAddress: %llx\n", stateAddress);
+            printf("viewAddress: %llx\n", viewAddress);
+            printf("clientAddress: %llx\n", clientBase);
+            printf("nicknameAddress: %llx\n", nicknameAddress);*/
+
+            char* name = ReadUnicodeString(m_ProcessHandle, nicknameAddress);
+
+            Vector3 pos = state.ServerPosition;
+            //printf("%zd: %llx [%d] (%.2f, %.2f, %.2f) %s \n", i, stateAddress, state.isFriendly, pos.x, pos.y, pos.z, name);
+
+            Vector2 viewportPos;
+            if (World2Viewport(matrix, pos, viewportPos))
+            {
+                Vector2 screenPos = Viewport2Screen(viewportPos, screenSize);
+                if (overlay->InsideScreen(screenPos.x, screenPos.y))
+                {
+                    overlay->Draw()->Circle(screenPos.x, screenPos.y, 2);
+                }
+            }
+
+            delete name;
+        }
+    }
+
 	void RunNew()
 	{
         PROCESSENTRY32 processModule;
@@ -178,7 +366,7 @@ namespace battlebit
             return;
         }
 
-        HANDLE m_ProcessHandle = OpenProcess(PROCESS_ALL_ACCESS, false, processModule.th32ProcessID);
+        m_ProcessHandle = OpenProcess(PROCESS_ALL_ACCESS, false, processModule.th32ProcessID);
 
         MODULEENTRY32 gameAssemblyModule;
         if (!Process::GetProcessModule(processModule.th32ProcessID, L"GameAssembly.dll", gameAssemblyModule))
@@ -193,96 +381,27 @@ namespace battlebit
         Process::GetProcessModule(processModule.th32ProcessID, L"gameoverlayrenderer64.dll", gameoverlayrenderer);
         uintptr_t gameoverlayrendererBase = (uintptr_t)gameoverlayrenderer.modBaseAddr;
 
-        MemoryContext memory(m_ProcessHandle);
+        m_Memory = new MemoryContext(m_ProcessHandle);
 
-        uintptr_t gameAssemblyBaseAddress = (uintptr_t)gameAssemblyModule.modBaseAddr;
+        m_GameAssemblyBaseAddress = (uintptr_t)gameAssemblyModule.modBaseAddr;
 
-        uintptr_t staticBase = memory.ReadChain(gameAssemblyBaseAddress + 0x18DD018, { 0xB8, 0x0 });
+        m_StaticBase = m_Memory->ReadChain(m_GameAssemblyBaseAddress + 0x18E23B8, { 0xB8, 0x0 });
 
-        std::cout << std::hex << staticBase << std::dec << std::endl;
+        std::cout << std::hex << m_StaticBase << std::dec << std::endl;
 
-        while (true)
-        {
-            uintptr_t localPlayerAddress = staticBase + 0x8;
+        InitNoRecoil();
 
-            uintptr_t localPlayerBase = memory.Read<uintptr_t>(localPlayerAddress);
+        m_Overlay = new OverlayApp(L"BattleBit");
+        m_Overlay->Create();
+        m_Overlay->AddCallback(ReadHandler);
+        m_Overlay->AddCallback(Render);
+        m_Overlay->AddCallback(Keyboard);
 
-            if (localPlayerBase == 0)
-            {
-                std::cout << "No player found!" << std::endl;
-                Sleep(1000);
-                continue;
-            }
+        m_Overlay->Run();
 
-            // playerNetworkBase + 0x58 = NetView (view)
-            // view + 0x48 = NetworkClient (owner)
-            // owner + 0x3c = lastSpawmTime (just for testing)
-            // owner + 0x40 = PlayerStats
-            // owner + 0x50 = nickname
-            // owner + 0x58 = fullname
-            // owner + 0x60 = scroreboardname
-            // owner + 0x68 = chatname
+        return;
 
-            uintptr_t fpManagerBase = memory.Read<uintptr_t>(localPlayerBase + 0x20);
-
-            uintptr_t cameraAddress = memory.Read<uintptr_t>(fpManagerBase + 0x40) + 0x10;
-            uintptr_t viewMatrixAddress = memory.Read<uintptr_t>(cameraAddress) + 0xDC;
-            Matrix4x4 matrix = memory.Read<Matrix4x4>(viewMatrixAddress);
-
-            uintptr_t listAddress = memory.Read<uintptr_t>(staticBase + 0x18);
-            std::vector<uintptr_t> players = Memory::ReadList<uintptr_t>(m_ProcessHandle, listAddress);
-
-            system("cls");
-
-            Vector2Int windowSize = memory.Read<Vector2Int>(gameoverlayrendererBase + 0x1941A4);
-            printf("Window size: (%d, %d)\n", windowSize.x, windowSize.y);
-
-            Vector3 world = { -367, 22, -280 };
-            Vector2 viewportPos;
-
-            Vector2 screenSize = { 800, 600 };
-
-            if (World2Viewport(matrix, world, viewportPos))
-            {
-                Vector2 screen = Viewport2Screen(viewportPos, screenSize);
-                printf("(%d, %d) (%.2f, %.2f)\n", (int)(screen.x), (int)(screen.y), viewportPos.x, viewportPos.y);
-            }
-
-            std::cout << std::hex << localPlayerBase << std::dec << std::endl;
-            
-            for (size_t i = 0; i < 4; i++)
-            {
-                int j = i * 4;
-                printf("%-10.2f %-10.2f %-10.2f %-10.2f\n", matrix.v[j], matrix.v[j + 1], matrix.v[j + 2], matrix.v[j + 3]);
-            }
-
-            for (size_t i = 0; i < players.size(); i++)
-            {
-                uintptr_t address = players[i];
-
-                uintptr_t stateAddress = memory.Read<uintptr_t>(address + 0x30);
-                PlayerNetworkState state = memory.Read<PlayerNetworkState>(stateAddress);
-                uintptr_t netViewAddress = memory.Read<uintptr_t>(address + 0x58);
-
-                uintptr_t networkClientBase = memory.Read<uintptr_t>(netViewAddress + 0x48);
-
-                uintptr_t nicknameAddress = memory.Read<uintptr_t>(networkClientBase + 0x50);
-                
-                /*printf("stateAddress: %llx\n", stateAddress);
-                printf("viewAddress: %llx\n", viewAddress);
-                printf("clientAddress: %llx\n", clientBase);
-                printf("nicknameAddress: %llx\n", nicknameAddress);*/
-
-                char* name = ReadUnicodeString(m_ProcessHandle, nicknameAddress);
-
-                Vector3 pos = state.ServerPosition;
-                printf("%zd: %llx [%d] (%.2f, %.2f, %.2f) %s \n", i, stateAddress, state.isFriendly, pos.x, pos.y, pos.z, name);
-
-                delete name;
-            }
-
-            Sleep(100);
-        }
+        system("pause");
 
         // no recoil shit
 
@@ -290,8 +409,8 @@ namespace battlebit
         uintptr_t end = 0;
 
         // it constantly finds the signature since function is inside module
-        start = gameAssemblyBaseAddress;
-        end = gameAssemblyBaseAddress + gameAssemblyModule.modBaseSize;
+        start = m_GameAssemblyBaseAddress;
+        end = m_GameAssemblyBaseAddress + gameAssemblyModule.modBaseSize;
 
         // or instead of pattern scanning use GameAssembly.dll+3eda30 offset to find function base (outdated since update)
 
@@ -301,7 +420,7 @@ namespace battlebit
         std::vector<char> mask;
         Memory::ParsePattern(signature, pattern, mask);
 
-        uintptr_t value = memory.PatternScanEx(pattern.data(), mask.data(), start, end);
+        uintptr_t value = m_Memory->PatternScanEx(pattern.data(), mask.data(), start, end);
 
         if (value == 0)
         {
@@ -341,15 +460,15 @@ namespace battlebit
 
                 if (isNopped)
                 {
-                    memory.NopEx(weaponAccuracyShot, 5);
-                    memory.NopEx(fpsControllerAddRecoil, 5);
-                    memory.NopEx(recoilSimulatorFire, 5);
+                    m_Memory->NopEx(weaponAccuracyShot, 5);
+                    m_Memory->NopEx(fpsControllerAddRecoil, 5);
+                    m_Memory->NopEx(recoilSimulatorFire, 5);
                 }
                 else
                 {
-                    memory.PatchEx(weaponAccuracyShot, bufferSpread, 5);
-                    memory.PatchEx(fpsControllerAddRecoil, bufferAngles, 5);
-                    memory.PatchEx(recoilSimulatorFire, bufferAnim, 5);
+                    m_Memory->PatchEx(weaponAccuracyShot, bufferSpread, 5);
+                    m_Memory->PatchEx(fpsControllerAddRecoil, bufferAngles, 5);
+                    m_Memory->PatchEx(recoilSimulatorFire, bufferAnim, 5);
                 }
 
                 std::cout << "Is enabled: " << (isNopped ? "yes" : "no") << std::endl;
