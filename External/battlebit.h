@@ -348,6 +348,23 @@ namespace battlebit
                 if (overlay->InsideScreen(screenPos.x, screenPos.y))
                 {
                     overlay->Draw()->Circle(screenPos.x, screenPos.y, 2);
+
+                    /*uintptr_t boneArray = (uintptr_t)state.BonePositions;
+                    
+                    std::vector<Vector3> bones = Memory::ReadArray<Vector3>(m_ProcessHandle, boneArray);
+
+                    overlay->Draw()->Text(screenPos.x, screenPos.y - 20, L"%d", bones.size());
+
+                    for (size_t i = 0; i < bones.size(); i++)
+                    {
+                        if (World2Viewport(matrix, bones[i], viewportPos))
+                        {
+                            screenPos = Viewport2Screen(viewportPos, screenSize);
+
+                            overlay->Draw()->Circle(screenPos.x, screenPos.y, 2);
+                            overlay->Draw()->Text(screenPos.x, screenPos.y - 10, L"%d", i);
+                        }
+                    }*/
                 }
             }
 
