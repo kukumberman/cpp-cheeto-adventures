@@ -29,9 +29,11 @@ namespace Memory
 
 		uintptr_t base = Read<uintptr_t>(hProcess, address + 0x10) + 0x20;
 
+		int size = sizeof(T);
+
 		for (size_t i = 0; i < count; i++)
 		{
-			T item = Read<T>(hProcess, base + i * 0x8);
+			T item = Read<T>(hProcess, base + i * size);
 			items.push_back(item);
 		}
 
