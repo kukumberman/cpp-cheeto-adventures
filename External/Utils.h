@@ -61,6 +61,15 @@ Vector2 Viewport2Screen(const Vector2 vieportPos, const Vector2 screenSize)
     return Vector2{ vieportPos.x * screenSize.x, vieportPos.y * screenSize.y };
 }
 
+bool World2Screen(const Matrix4x4 matrix, const Vector2 screenSize, const Vector3 worldPos, Vector2& screenPos)
+{
+    Vector2 viewportPos;
+    bool value = World2Viewport(matrix, worldPos, viewportPos);
+    screenPos.x = viewportPos.x * screenSize.x;
+    screenPos.y = viewportPos.y * screenSize.y;
+    return value;
+}
+
 //Convert char* to wchar_t*
 wchar_t* TO_WCHAR_T(char* string)
 {
