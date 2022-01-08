@@ -154,6 +154,7 @@
     <ClInclude Include="battlebit.h" />
     <ClInclude Include="DeviceContext.h" />
     <ClInclude Include="DrawingContext.h" />
+    <ClInclude Include="Gradient.h" />
     <ClInclude Include="Memory.h" />
     <ClInclude Include="MemoryContext.h" />
     <ClInclude Include="Overlay.h" />
