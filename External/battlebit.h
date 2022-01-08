@@ -6,6 +6,7 @@
 #include "Memory.h"
 #include "Utils.h"
 #include "MemoryContext.h"
+#include "Gradient.h"
 
 namespace battlebit
 {
@@ -185,6 +186,21 @@ namespace battlebit
     uintptr_t fpsControllerAddRecoil;
     uintptr_t recoilSimulatorFire;
 
+    float m_DistanceThreshold = 200;
+
+    D3DCOLOR m_WhiteColor = D3DCOLOR_XRGB(255, 255, 255);
+    D3DCOLOR m_GrayColor = D3DCOLOR_XRGB(128, 128, 128);
+
+    Gradient m_Gradient;
+
+    std::vector<rgb> m_GradientColors
+    {
+        { 255, 0, 0 },
+        { 255, 255, 0 },
+        { 0, 255, 0 },
+        { 0, 0, 255 },
+    };
+
     bool InitNoRecoil()
     {
         uintptr_t start = m_GameAssemblyBaseAddress;
@@ -238,6 +254,8 @@ namespace battlebit
             m_Memory->PatchEx(fpsControllerAddRecoil, bufferAngles, 5);
             m_Memory->PatchEx(recoilSimulatorFire, bufferAnim, 5);
         }
+
+        std::cout << "Is recoil disabled: " << (m_NoRecoil ? "yes" : "no") << std::endl;
     }
 
     void Render(OverlayApp* overlay)
@@ -314,6 +332,10 @@ namespace battlebit
             printf("%-10.2f %-10.2f %-10.2f %-10.2f\n", matrix.v[j], matrix.v[j + 1], matrix.v[j + 2], matrix.v[j + 3]);
         }*/
 
+        overlay->Draw()->SetColor(m_WhiteColor);
+
+        rgb distanceColor;
+
         for (size_t i = 0; i < players.size(); i++)
         {
             uintptr_t address = players[i];
@@ -323,23 +345,21 @@ namespace battlebit
 
             if (state.isMine) continue;
             if (state.isFriendly) continue;
-            if (state.isDown) continue;
 
-            uintptr_t netViewAddress = m_Memory->Read<uintptr_t>(address + 0x58);
+            uintptr_t netViewAddress = m_Memory->Read<uintptr_t>(address + 0x70);
 
             uintptr_t networkClientBase = m_Memory->Read<uintptr_t>(netViewAddress + 0x48);
 
             uintptr_t nicknameAddress = m_Memory->Read<uintptr_t>(networkClientBase + 0x50);
 
-            /*printf("stateAddress: %llx\n", stateAddress);
-            printf("viewAddress: %llx\n", viewAddress);
-            printf("clientAddress: %llx\n", clientBase);
-            printf("nicknameAddress: %llx\n", nicknameAddress);*/
+            //char* name = ReadUnicodeString(m_ProcessHandle, nicknameAddress);
+            //wchar_t* name = ReadUnityString(m_ProcessHandle, nicknameAddress);
+            //delete name;
 
-            char* name = ReadUnicodeString(m_ProcessHandle, nicknameAddress);
-
-            Vector3 pos = state.ServerPosition;
+            Vector3 pos = state.ClientPosition;
             //printf("%zd: %llx [%d] (%.2f, %.2f, %.2f) %s \n", i, stateAddress, state.isFriendly, pos.x, pos.y, pos.z, name);
+
+            float distance01 = state.DistanceToLocalPlayer / m_DistanceThreshold;
 
             Vector2 viewportPos;
             if (World2Viewport(matrix, pos, viewportPos))
@@ -347,6 +367,16 @@ namespace battlebit
                 Vector2 screenPos = Viewport2Screen(viewportPos, screenSize);
                 if (overlay->InsideScreen(screenPos.x, screenPos.y))
                 {
+                    if (state.isDown)
+                    {
+                        overlay->Draw()->SetColor(m_GrayColor);
+                    }
+                    else
+                    {
+                        distanceColor = m_Gradient.getRgb(distance01);
+                        overlay->Draw()->SetColor(D3DCOLOR_XRGB(distanceColor.red, distanceColor.green, distanceColor.blue));
+                    }
+
                     overlay->Draw()->Circle(screenPos.x, screenPos.y, 2);
 
                     /*uintptr_t boneArray = (uintptr_t)state.BonePositions;
@@ -367,8 +397,6 @@ namespace battlebit
                     }*/
                 }
             }
-
-            delete name;
         }
     }
 
@@ -402,11 +430,13 @@ namespace battlebit
 
         m_GameAssemblyBaseAddress = (uintptr_t)gameAssemblyModule.modBaseAddr;
 
-        m_StaticBase = m_Memory->ReadChain(m_GameAssemblyBaseAddress + 0x18E23B8, { 0xB8, 0x0 });
+        m_StaticBase = m_Memory->ReadChain(m_GameAssemblyBaseAddress + 0x18E1098, { 0xB8, 0x0 });
 
         std::cout << std::hex << m_StaticBase << std::dec << std::endl;
 
         InitNoRecoil();
+
+        m_Gradient.initialize(0, 1, m_GradientColors);
 
         m_Overlay = new OverlayApp(L"BattleBit");
         m_Overlay->Create();
