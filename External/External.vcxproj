@@ -159,6 +159,7 @@
     <ClInclude Include="MemoryContext.h" />
     <ClInclude Include="Overlay.h" />
     <ClInclude Include="Process.h" />
+    <ClInclude Include="Radar.h" />
     <ClInclude Include="Utils.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

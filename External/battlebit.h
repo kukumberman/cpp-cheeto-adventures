@@ -7,6 +7,7 @@
 #include "Utils.h"
 #include "MemoryContext.h"
 #include "Gradient.h"
+#include "Radar.h"
 
 namespace battlebit
 {
@@ -188,10 +189,11 @@ namespace battlebit
 
     float m_DistanceThreshold = 200;
 
-    float m_RadarZoomAmount = 1;
+    /*float m_RadarZoomAmount = 1;
     int m_RadarRadius = 100;
+    std::vector<Vector2> m_PositionsOnRadar;*/
 
-    std::vector<Vector2> m_PositionsOnRadar;
+    Radar m_Radar;
 
     D3DCOLOR m_WhiteColor = D3DCOLOR_XRGB(255, 255, 255);
     D3DCOLOR m_GrayColor = D3DCOLOR_XRGB(128, 128, 128);
@@ -288,37 +290,6 @@ namespace battlebit
         }
     }
 
-    void DrawRadar(OverlayApp* overlay)
-    {
-        Vector2 screenSize = { (float)overlay->Width(), (float)overlay->Height() };
-
-        //Vector2 screenCenter = screenSize * 0.5f;
-
-        int offset = 50;
-
-        Vector2 radarCenter;
-        radarCenter.x = screenSize.x - m_RadarRadius - offset;
-        radarCenter.y = m_RadarRadius + offset;
-
-        overlay->Draw()->Circle(radarCenter.x, radarCenter.y, m_RadarRadius);
-        overlay->Draw()->Circle(radarCenter.x, radarCenter.y, 2);
-
-        float radiusInPixels = m_RadarRadius * m_RadarZoomAmount;
-
-        for (size_t i = 0; i < m_PositionsOnRadar.size(); i++)
-        {
-            Vector2 relative = m_PositionsOnRadar[i];
-            
-            if (Vector2::Magnitude(relative) > radiusInPixels)
-            {
-                continue;
-            }
-
-            Vector2 pos = relative / m_RadarZoomAmount + radarCenter;
-            overlay->Draw()->Circle(pos.x, pos.y, 5);
-        }
-    }
-
     Vector3 GetShootingRangePosition()
     {
         return { -367, 22, -280 };
@@ -361,22 +332,19 @@ namespace battlebit
         /*Vector2Int windowSize = m_Memory->Read<Vector2Int>(gameoverlayrendererBase + 0x1941A4);
         printf("Window size: (%d, %d)\n", windowSize.x, windowSize.y);*/
 
-        Vector2 screenCenter = screenSize * 0.5;
-
         PlayerNetworkState localState = GetPlayerData(localPlayerBase);
 
+        float angle = localState.MouseLook.x;
         Vector2 playerCenter = Vector2(localState.ClientPosition.x, localState.ClientPosition.z);
 
-        m_PositionsOnRadar.clear();
+        m_Radar.Clear();
+        m_Radar.Update(playerCenter, angle);
 
         // radar shooting range example
         Vector3 world = GetShootingRangePosition();
         Vector2 target = Vector2(world.x, world.z);
         
-        float angle = localState.MouseLook.x;
-        Vector2 result = Vector2::RotatePoint(target, playerCenter, angle);
-        Vector2 rotated = Vector2::Scale(result, Vector2(1, -1));
-        m_PositionsOnRadar.push_back(rotated);
+        m_Radar.Add(target);
 
         /*Vector2 viewportPos;
 
@@ -420,6 +388,9 @@ namespace battlebit
             Vector3 pos = state.ClientPosition;
             //printf("%zd: %llx [%d] (%.2f, %.2f, %.2f) %s \n", i, stateAddress, state.isFriendly, pos.x, pos.y, pos.z, name);
 
+            // radar stuff
+            m_Radar.Add(Vector2(pos.x, pos.z));
+
             float distance01 = state.DistanceToLocalPlayer / m_DistanceThreshold;
 
             Vector2 viewportPos;
@@ -459,6 +430,8 @@ namespace battlebit
                 }
             }
         }
+
+        m_Radar.Draw(overlay);
     }
 
 	void RunNew()
@@ -502,7 +475,6 @@ namespace battlebit
         m_Overlay = new OverlayApp(L"BattleBit");
         m_Overlay->Create();
         m_Overlay->AddCallback(ReadHandler);
-        m_Overlay->AddCallback(DrawRadar);
         m_Overlay->AddCallback(Render);
         m_Overlay->AddCallback(Keyboard);
 
