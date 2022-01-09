@@ -26,10 +26,8 @@ LRESULT CALLBACK Overlay::WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM
     break;
     case WM_SIZE:
     {
-        std::cout << "Size changed" << std::endl;
         if (overlay != nullptr)
         {
-            std::cout << "Should resize spawnchain" << std::endl;
             overlay->OnResize();
         }
     }
