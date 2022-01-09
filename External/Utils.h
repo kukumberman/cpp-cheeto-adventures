@@ -252,7 +252,8 @@ public:
     Vector3 ServerPosition; //0x00E0
     Vector3 ClientPosition; //0x00EC
     Vector3 HeadPosition; //0x00F8
-    char pad_0104[28]; //0x0104
+    Vector2 MouseLook; //0x0104
+    char pad_010C[20]; //0x010C
     void* Primary; //0x0120
     void* Secondary; //0x0128
     void* FirstAid; //0x0130
