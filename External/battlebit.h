@@ -188,6 +188,11 @@ namespace battlebit
 
     float m_DistanceThreshold = 200;
 
+    float m_RadarZoomAmount = 1;
+    int m_RadarRadius = 100;
+
+    std::vector<Vector2> m_PositionsOnRadar;
+
     D3DCOLOR m_WhiteColor = D3DCOLOR_XRGB(255, 255, 255);
     D3DCOLOR m_GrayColor = D3DCOLOR_XRGB(128, 128, 128);
 
@@ -200,6 +205,13 @@ namespace battlebit
         { 0, 255, 0 },
         { 0, 0, 255 },
     };
+
+    PlayerNetworkState GetPlayerData(uintptr_t address)
+    {
+        uintptr_t stateAddress = m_Memory->Read<uintptr_t>(address + 0x30);
+        PlayerNetworkState state = m_Memory->Read<PlayerNetworkState>(stateAddress);
+        return state;
+    }
 
     bool InitNoRecoil()
     {
@@ -276,9 +288,45 @@ namespace battlebit
         }
     }
 
+    void DrawRadar(OverlayApp* overlay)
+    {
+        Vector2 screenSize = { (float)overlay->Width(), (float)overlay->Height() };
+
+        //Vector2 screenCenter = screenSize * 0.5f;
+
+        int offset = 50;
+
+        Vector2 radarCenter;
+        radarCenter.x = screenSize.x - m_RadarRadius - offset;
+        radarCenter.y = m_RadarRadius + offset;
+
+        overlay->Draw()->Circle(radarCenter.x, radarCenter.y, m_RadarRadius);
+        overlay->Draw()->Circle(radarCenter.x, radarCenter.y, 2);
+
+        float radiusInPixels = m_RadarRadius * m_RadarZoomAmount;
+
+        for (size_t i = 0; i < m_PositionsOnRadar.size(); i++)
+        {
+            Vector2 relative = m_PositionsOnRadar[i];
+            
+            if (Vector2::Magnitude(relative) > radiusInPixels)
+            {
+                continue;
+            }
+
+            Vector2 pos = relative / m_RadarZoomAmount + radarCenter;
+            overlay->Draw()->Circle(pos.x, pos.y, 5);
+        }
+    }
+
+    Vector3 GetShootingRangePosition()
+    {
+        return { -367, 22, -280 };
+    }
+
     void ReadHandler(OverlayApp* overlay)
     {
-        Vector2 screenSize = { overlay->Width(), overlay->Height() };
+        Vector2 screenSize = { (float)overlay->Width(), (float)overlay->Height() };
 
         uintptr_t localPlayerAddress = m_StaticBase + 0x8;
 
@@ -313,8 +361,24 @@ namespace battlebit
         /*Vector2Int windowSize = m_Memory->Read<Vector2Int>(gameoverlayrendererBase + 0x1941A4);
         printf("Window size: (%d, %d)\n", windowSize.x, windowSize.y);*/
 
-        /*Vector3 world = { -367, 22, -280 };
-        Vector2 viewportPos;
+        Vector2 screenCenter = screenSize * 0.5;
+
+        PlayerNetworkState localState = GetPlayerData(localPlayerBase);
+
+        Vector2 playerCenter = Vector2(localState.ClientPosition.x, localState.ClientPosition.z);
+
+        m_PositionsOnRadar.clear();
+
+        // radar shooting range example
+        Vector3 world = GetShootingRangePosition();
+        Vector2 target = Vector2(world.x, world.z);
+        
+        float angle = localState.MouseLook.x;
+        Vector2 result = Vector2::RotatePoint(target, playerCenter, angle);
+        Vector2 rotated = Vector2::Scale(result, Vector2(1, -1));
+        m_PositionsOnRadar.push_back(rotated);
+
+        /*Vector2 viewportPos;
 
         Vector2 screenSize = { 800, 600 };
 
@@ -334,14 +398,11 @@ namespace battlebit
 
         overlay->Draw()->SetColor(m_WhiteColor);
 
-        rgb distanceColor;
-
         for (size_t i = 0; i < players.size(); i++)
         {
             uintptr_t address = players[i];
 
-            uintptr_t stateAddress = m_Memory->Read<uintptr_t>(address + 0x30);
-            PlayerNetworkState state = m_Memory->Read<PlayerNetworkState>(stateAddress);
+            PlayerNetworkState state = GetPlayerData(address);
 
             if (state.isMine) continue;
             if (state.isFriendly) continue;
@@ -373,7 +434,7 @@ namespace battlebit
                     }
                     else
                     {
-                        distanceColor = m_Gradient.getRgb(distance01);
+                        rgb distanceColor = m_Gradient.getRgb(distance01);
                         overlay->Draw()->SetColor(D3DCOLOR_XRGB(distanceColor.red, distanceColor.green, distanceColor.blue));
                     }
 
@@ -441,6 +502,7 @@ namespace battlebit
         m_Overlay = new OverlayApp(L"BattleBit");
         m_Overlay->Create();
         m_Overlay->AddCallback(ReadHandler);
+        m_Overlay->AddCallback(DrawRadar);
         m_Overlay->AddCallback(Render);
         m_Overlay->AddCallback(Keyboard);
 
@@ -531,8 +593,21 @@ namespace battlebit
         std::cout << "Finish" << std::endl;
 	}
 
+    void Foo(OverlayApp* overlay)
+    {
+        overlay->Draw()->Line(0, 0, overlay->Width(), overlay->Height());
+        overlay->Draw()->Line(overlay->Width(), 0, 0, overlay->Height());
+        overlay->Draw()->Circle(overlay->Width() * 0.5f, overlay->Height() * 0.5f, 50);
+    }
+
     void Run()
     {
+        /*m_Overlay = new OverlayApp(L"Calculator");
+        m_Overlay->Create();
+        m_Overlay->AddCallback(Foo);
+
+        m_Overlay->Run();*/
+
         RunNew();
     }
 }
