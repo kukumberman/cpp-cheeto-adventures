@@ -161,6 +161,7 @@
     <ClInclude Include="Process.h" />
     <ClInclude Include="Radar.h" />
     <ClInclude Include="Utils.h" />
+    <ClInclude Include="Vector2.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
