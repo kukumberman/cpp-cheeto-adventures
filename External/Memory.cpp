@@ -7,6 +7,10 @@ uintptr_t Memory::ReadChainEx(const HANDLE hProcess, const uintptr_t base, const
     for (unsigned int i = 0; i < offsets.size(); i++)
     {
         ReadProcessMemory(hProcess, (LPCVOID)address, &address, sizeof(address), 0);
+        if (address == 0)
+        {
+            return 0;
+        }
         address += offsets[i];
     }
 
