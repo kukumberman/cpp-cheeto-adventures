@@ -34,6 +34,22 @@ public:
 		return (uintptr_t)Memory::PatternScanEx(m_ProcessHandle, pattern, mask, (char*)begin, (char*)end);
 	}
 
+	uintptr_t FindSignatureEx(const char* signature, const uintptr_t begin, const uintptr_t end)
+	{
+		std::vector<char> pattern;
+		std::vector<char> mask;
+		Memory::ParsePattern(signature, pattern, mask);
+		return PatternScanEx(pattern.data(), mask.data(), begin, end);
+	}
+
+	uintptr_t FindSignatureEx(const char* signature)
+	{
+		std::vector<char> pattern;
+		std::vector<char> mask;
+		Memory::ParsePattern(signature, pattern, mask);
+		return PatternScanEx(pattern.data(), mask.data(), 0x0, 0x7fffffffffff);
+	}
+
 	void PatchEx(const uintptr_t destination, const BYTE* source, const size_t size)
 	{
 		Memory::PatchEx(m_ProcessHandle, (BYTE*)destination, source, size);
