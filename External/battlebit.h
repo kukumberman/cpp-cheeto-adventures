@@ -170,13 +170,15 @@ namespace battlebit
         return name;
     }
 
+    MODULEENTRY32 m_GameAssemblyModule;
+
     OverlayApp* m_Overlay = nullptr;
     HANDLE m_ProcessHandle = 0;
     MemoryContext* m_Memory = nullptr;
 
-    uintptr_t m_GameAssemblyBaseAddress = 0;
     uintptr_t m_StaticBase = 0;
 
+    bool m_NoRecoilInitialized = false;
     bool m_NoRecoil = false;
 
     BYTE bufferSpread[5];
@@ -188,10 +190,6 @@ namespace battlebit
     uintptr_t recoilSimulatorFire;
 
     float m_DistanceThreshold = 200;
-
-    /*float m_RadarZoomAmount = 1;
-    int m_RadarRadius = 100;
-    std::vector<Vector2> m_PositionsOnRadar;*/
 
     Radar m_Radar;
 
@@ -217,32 +215,25 @@ namespace battlebit
 
     bool InitNoRecoil()
     {
-        uintptr_t start = m_GameAssemblyBaseAddress;
-        uintptr_t end = m_GameAssemblyBaseAddress + 30 * 1000 * 1000;
+        uintptr_t start = (uintptr_t)m_GameAssemblyModule.modBaseAddr;
+        uintptr_t end = start + m_GameAssemblyModule.modBaseSize;
 
         // or instead of pattern scanning use GameAssembly.dll+3eda30 offset to find function base (outdated since update)
 
         const char* signature = "40 55 53 48 8d 6c 24 ? 48 81 ec ? ? ? ? 80 3d ? ? ? ? ? 48 8b d9 75 ? 8b 0d ? ? ? ? e8 ? ? ? ? c6 05 ? ? ? ? ? 48 8b 83";
 
-        std::vector<char> pattern;
-        std::vector<char> mask;
-        Memory::ParsePattern(signature, pattern, mask);
-
-        uintptr_t value = m_Memory->PatternScanEx(pattern.data(), mask.data(), start, end);
+        uintptr_t value = m_Memory->FindSignatureEx(signature, start, end);
 
         if (value == 0)
         {
-            std::cout << "Not found" << std::endl;
-            getchar();
             return false;
         }
 
-        std::cout << "Found!" << std::endl;
-        std::cout << std::hex << value << std::dec << std::endl;
+        printf("No recoil found - %llx\n", value);
 
-        weaponAccuracyShot = value + 0x347;      // WeaponAccuracy:Shoot - spread
-        fpsControllerAddRecoil = value + 0xCFE;  // FPController:AddRecoil - euler angles
-        recoilSimulatorFire = value + 0xD27;     // RecoilSimulator:Fire - weapon procedural animation
+        weaponAccuracyShot = value + 0x3EA;      // WeaponAccuracy:Shoot - spread
+        fpsControllerAddRecoil = value + 0xEF6;  // FPController:AddRecoil - euler angles
+        recoilSimulatorFire = value + 0xF1F;     // RecoilSimulator:Fire - weapon procedural animation
 
         // todo refactor
         ReadProcessMemory(m_ProcessHandle, (LPCVOID)weaponAccuracyShot, &bufferSpread, 5, 0);
@@ -274,8 +265,10 @@ namespace battlebit
 
     void Render(OverlayApp* overlay)
     {
-        overlay->Draw()->Text(50, 50, L"%d", (int)(1 / overlay->DeltaTime()));
-        overlay->Draw()->Line(0, 0, 100, 100);
+        //overlay->Draw()->Text(50, 50, L"%d", (int)(1 / overlay->DeltaTime()));
+        //overlay->Draw()->Line(0, 0, 100, 100);
+        overlay->Draw()->Text(50, 50, L":-)");
+
     }
 
     void Keyboard(OverlayApp* overlay)
@@ -286,7 +279,10 @@ namespace battlebit
         }
         else if (GetAsyncKeyState(VK_NUMPAD5) & 1)
         {
-            ToggleRecoil();
+            if (m_NoRecoilInitialized)
+            {
+                ToggleRecoil();
+            }
         }
     }
 
@@ -297,6 +293,11 @@ namespace battlebit
 
     void ReadHandler(OverlayApp* overlay)
     {
+        if (m_StaticBase == 0)
+        {
+            return;
+        }
+
         Vector2 screenSize = { (float)overlay->Width(), (float)overlay->Height() };
 
         uintptr_t localPlayerAddress = m_StaticBase + 0x8;
@@ -389,7 +390,10 @@ namespace battlebit
             //printf("%zd: %llx [%d] (%.2f, %.2f, %.2f) %s \n", i, stateAddress, state.isFriendly, pos.x, pos.y, pos.z, name);
 
             // radar stuff
-            m_Radar.Add(Vector2(pos.x, pos.z));
+            if (!state.isDown)
+            {
+                m_Radar.Add(Vector2(pos.x, pos.z));
+            }
 
             float distance01 = state.DistanceToLocalPlayer / m_DistanceThreshold;
 
@@ -431,6 +435,7 @@ namespace battlebit
             }
         }
 
+        overlay->Draw()->SetColor(m_WhiteColor);
         m_Radar.Draw(overlay);
     }
 
@@ -447,28 +452,36 @@ namespace battlebit
 
         m_ProcessHandle = OpenProcess(PROCESS_ALL_ACCESS, false, processModule.th32ProcessID);
 
-        MODULEENTRY32 gameAssemblyModule;
-        if (!Process::GetProcessModule(processModule.th32ProcessID, L"GameAssembly.dll", gameAssemblyModule))
+        if (!Process::GetProcessModule(processModule.th32ProcessID, L"GameAssembly.dll", m_GameAssemblyModule))
         {
             std::cout << "Unable to find GameAssembly.dll" << std::endl;
             getchar();
             return;
         }
 
-        // used for getting window size
-        MODULEENTRY32 gameoverlayrenderer;
-        Process::GetProcessModule(processModule.th32ProcessID, L"gameoverlayrenderer64.dll", gameoverlayrenderer);
-        uintptr_t gameoverlayrendererBase = (uintptr_t)gameoverlayrenderer.modBaseAddr;
-
         m_Memory = new MemoryContext(m_ProcessHandle);
 
-        m_GameAssemblyBaseAddress = (uintptr_t)gameAssemblyModule.modBaseAddr;
+        m_StaticBase = m_Memory->ReadChain((uintptr_t)m_GameAssemblyModule.modBaseAddr + 0x1916810, { 0xB8, 0x0 });
 
-        m_StaticBase = m_Memory->ReadChain(m_GameAssemblyBaseAddress + 0x18E1098, { 0xB8, 0x0 });
+        if (m_StaticBase == 0)
+        {
+            std::cout << "Static base not found - trying to scan" << std::endl;
+            
+            m_StaticBase = m_Memory->FindSignatureEx("00 00 C8 42 00 00 0C 42");
 
-        std::cout << std::hex << m_StaticBase << std::dec << std::endl;
+            if (m_StaticBase == 0)
+            {
+                std::cout << "Scan for static base not success" << std::endl;
+            }
+        }
 
-        InitNoRecoil();
+        printf("Static base - %llx\n", m_StaticBase);
+
+        m_NoRecoilInitialized = InitNoRecoil();
+        if (!m_NoRecoilInitialized)
+        {
+            std::cout << "No recoil hack is not allowed!" << std::endl;
+        }
 
         m_Gradient.initialize(0, 1, m_GradientColors);
 
@@ -483,6 +496,9 @@ namespace battlebit
 
     void Foo(OverlayApp* overlay)
     {
+        overlay->Draw()->SetColor(D3DCOLOR_XRGB(255, 0, 0));
+        overlay->Draw()->FilledRect(0, 0, overlay->Width() * 0.5f, overlay->Height() * 0.5f);
+
         overlay->Draw()->Line(0, 0, overlay->Width(), overlay->Height());
         overlay->Draw()->Line(overlay->Width(), 0, 0, overlay->Height());
         overlay->Draw()->Circle(overlay->Width() * 0.5f, overlay->Height() * 0.5f, 50);
