@@ -5,6 +5,20 @@
 struct Vector3
 {
     float x, y, z;
+
+    Vector3()
+    {
+        x = 0;
+        y = 0;
+        z = 0;
+    }
+
+    Vector3(float x, float y, float z)
+    {
+        this->x = x;
+        this->y = y;
+        this->z = z;
+    }
 };
 
 struct Vector4
@@ -166,7 +180,8 @@ public:
     bool isFriendly; //0x0098
     char pad_0099[39]; //0x0099
     void* BonePositions; //0x00C0
-    char pad_00C8[24]; //0x00C8
+    void* HitBoxesArray; //0x00C8
+    char pad_00D0[16]; //0x00D0
     Vector3 ServerPosition; //0x00E0
     Vector3 ClientPosition; //0x00EC
     Vector3 HeadPosition; //0x00F8
@@ -179,3 +194,23 @@ public:
     void* ToolB; //0x0140
     void* Throwable; //0x0148
 }; //Size: 0x0150
+
+#define STR_MERGE_IMPL(a, b) a##b
+#define STR_MERGE(a, b) STR_MERGE_IMPL(a, b)
+#define MAKE_PAD(size) STR_MERGE(_pad, __COUNTER__)[size]
+#define DEFINE_MEMBER_N(type, name, offset) struct {unsigned char MAKE_PAD(offset); type name;}
+
+class PlayerNetworkStateAuto
+{
+public:
+    union
+    {
+        DEFINE_MEMBER_N(bool, isMine, 0x11);
+        DEFINE_MEMBER_N(bool, isDown, 0x6C);
+        DEFINE_MEMBER_N(float, DistanceToLocalPlayer, 0x70);
+        DEFINE_MEMBER_N(bool, isFriendly, 0x98);
+        DEFINE_MEMBER_N(uintptr_t, HitBoxesArray, 0xC8);
+        DEFINE_MEMBER_N(Vector3, ClientPosition, 0xEC);
+        DEFINE_MEMBER_N(Vector2, MouseLook, 0x104);
+    };
+};
