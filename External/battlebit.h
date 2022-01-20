@@ -8,9 +8,17 @@
 #include "MemoryContext.h"
 #include "Gradient.h"
 #include "Radar.h"
+#include <emmintrin.h>
+#include <xmmintrin.h>
 
 namespace battlebit
 {
+    struct Bone
+    {
+        int index;
+        Vector3 position;
+    };
+
     void PrintMemory(const HANDLE hProcess)
     {
         // https://stackoverflow.com/questions/61419055/c-read-memory-addresses-within-process-range-only
@@ -269,6 +277,7 @@ namespace battlebit
         //overlay->Draw()->Line(0, 0, 100, 100);
         overlay->Draw()->Text(50, 50, L":-)");
 
+        overlay->Draw()->Text(50, 100, L"%d", overlay->FrameCount() % 50);
     }
 
     void Keyboard(OverlayApp* overlay)
@@ -291,6 +300,360 @@ namespace battlebit
         return { -367, 22, -280 };
     }
 
+    struct transform_access_read_only_t
+    {
+        uint64_t transform_data{};
+    };
+
+    struct transform_data_t
+    {
+        uint64_t transform_array{};
+        uint64_t transform_indices{};
+    };
+
+    struct matrix34_t
+    {
+        Vector4 vec0{};
+        Vector4 vec1{};
+        Vector4 vec2{};
+    };
+
+    Vector3 get_bone_position(uintptr_t pTransform)
+    {
+        // https://github.com/krispybyte/Simple-Rust-Base/blob/f4906705b61f0dd20934dea94905b40a612237db/sdk/classes/bone.hpp
+
+        __m128 result{};
+
+        const __m128 mulVec0 = { -2.000, 2.000, -2.000, 0.000 };
+        const __m128 mulVec1 = { 2.000, -2.000, -2.000, 0.000 };
+        const __m128 mulVec2 = { -2.000, -2.000, 2.000, 0.000 };
+
+        transform_access_read_only_t transform_access_read_only = m_Memory->Read<transform_access_read_only_t>(pTransform + 0x38);
+        unsigned int index = m_Memory->Read<unsigned int>(pTransform + 0x40);
+        transform_data_t transform_data = m_Memory->Read<transform_data_t>(transform_access_read_only.transform_data + 0x18);
+
+        if (transform_data.transform_array && transform_data.transform_indices)
+        {
+            result = m_Memory->Read<__m128>(transform_data.transform_array + 0x30 * index);
+            int transform_index = m_Memory->Read<int>(transform_data.transform_indices + 0x4 * index);
+            int safe = 0;
+            while (transform_index >= 0 && safe++ < 200)
+            {
+                matrix34_t matrix = m_Memory->Read<matrix34_t>(transform_data.transform_array + 0x30 * transform_index);
+
+                __m128 xxxx = _mm_castsi128_ps(_mm_shuffle_epi32(*(__m128i*)(&matrix.vec1), 0x00));	// xxxx
+                __m128 yyyy = _mm_castsi128_ps(_mm_shuffle_epi32(*(__m128i*)(&matrix.vec1), 0x55));	// yyyy
+                __m128 zwxy = _mm_castsi128_ps(_mm_shuffle_epi32(*(__m128i*)(&matrix.vec1), 0x8E));	// zwxy
+                __m128 wzyw = _mm_castsi128_ps(_mm_shuffle_epi32(*(__m128i*)(&matrix.vec1), 0xDB));	// wzyw
+                __m128 zzzz = _mm_castsi128_ps(_mm_shuffle_epi32(*(__m128i*)(&matrix.vec1), 0xAA));	// zzzz
+                __m128 yxwy = _mm_castsi128_ps(_mm_shuffle_epi32(*(__m128i*)(&matrix.vec1), 0x71));	// yxwy
+                __m128 tmp7 = _mm_mul_ps(*(__m128*)(&matrix.vec2), result);
+
+                result = _mm_add_ps(_mm_add_ps(
+                    _mm_add_ps(
+                        _mm_mul_ps(
+                            _mm_sub_ps(
+                                _mm_mul_ps(_mm_mul_ps(xxxx, mulVec1), zwxy),
+                                _mm_mul_ps(_mm_mul_ps(yyyy, mulVec2), wzyw)),
+                            _mm_castsi128_ps(_mm_shuffle_epi32(_mm_castps_si128(tmp7), 0xAA))),
+                        _mm_mul_ps(
+                            _mm_sub_ps(
+                                _mm_mul_ps(_mm_mul_ps(zzzz, mulVec2), wzyw),
+                                _mm_mul_ps(_mm_mul_ps(xxxx, mulVec0), yxwy)),
+                            _mm_castsi128_ps(_mm_shuffle_epi32(_mm_castps_si128(tmp7), 0x55)))),
+                    _mm_add_ps(
+                        _mm_mul_ps(
+                            _mm_sub_ps(
+                                _mm_mul_ps(_mm_mul_ps(yyyy, mulVec0), yxwy),
+                                _mm_mul_ps(_mm_mul_ps(zzzz, mulVec1), zwxy)),
+                            _mm_castsi128_ps(_mm_shuffle_epi32(_mm_castps_si128(tmp7), 0x00))),
+                        tmp7)), *(__m128*)(&matrix.vec0));
+
+                transform_index = m_Memory->Read<int>(transform_data.transform_indices + 0x4 * transform_index);
+            }
+        }
+
+        return Vector3(result.m128_f32[0], result.m128_f32[1], result.m128_f32[2]);
+    }
+
+    Vector3 get_position(uintptr_t transform_internal)
+    {
+        // https://github.com/0x000223/EscapeFromTarkov/blob/dev/src/NativeExternalTest/unity_types/transform.hpp
+
+        constexpr __m128 mul_vec0 = { -2.f,  2.f, -2.f, 0.f };
+        constexpr __m128 mul_vec1 = { 2.f, -2.f, -2.f, 0.f };
+        constexpr __m128 mul_vec2 = { -2.f, -2.f,  2.f, 0.f };
+
+        void* matrix_buffer = nullptr;
+        void* index_buffer = nullptr;
+
+        int index = 0;
+
+        try
+        {
+            //auto transform_internal = m_Memory->Read<uintptr_t>(address + 0x10);
+
+            auto matrix = m_Memory->Read<uintptr_t>(transform_internal + 0x38);
+            index = m_Memory->Read<int>(transform_internal + 0x40);
+
+            auto matrix_list = m_Memory->Read<uintptr_t>(matrix + 0x18);
+            auto index_list = m_Memory->Read<uintptr_t>(matrix + 0x20);
+
+            auto matrix_size = sizeof(matrix34_t) * index + sizeof(matrix34_t);
+            auto index_size = sizeof(int) * index + sizeof(int);
+
+            if (matrix_size > 25000)
+            {
+                return Vector3(0, 0, 0); // TODO - bandaid temp fix
+            }
+
+            matrix_buffer = ReadBytes(m_ProcessHandle, matrix_list, matrix_size);
+            index_buffer = ReadBytes(m_ProcessHandle, index_list, index_size);
+        }
+        catch (...)
+        {
+            printf("shit 41\n");
+            return Vector3(0, 0, 0);
+        }
+
+        if (!matrix_buffer || !index_buffer)
+        {
+            free(matrix_buffer);
+            free(index_buffer);
+
+            printf("shit 41.5\n");
+            return Vector3(0, 0, 0);
+        }
+
+        auto result = *reinterpret_cast<__m128*>(reinterpret_cast<uintptr_t>(matrix_buffer) + 0x30 * index);
+
+        auto transform_index = *reinterpret_cast<int*>(reinterpret_cast<uintptr_t>(index_buffer) + 0x4 * index);
+
+        int safe = 0;
+
+        while (transform_index >= 0 && safe++ < 2000)
+        {
+            matrix34_t matrix_34;
+
+            try
+            {
+                //matrix_34 = *reinterpret_cast<matrix34_t*>(reinterpret_cast<uintptr_t>(matrix_buffer) + 0x30 * transform_index);
+                matrix_34 = m_Memory->Read<matrix34_t>(reinterpret_cast<uintptr_t>(matrix_buffer) + 0x30 * transform_index);
+
+                __m128 xxxx = _mm_castsi128_ps(_mm_shuffle_epi32(*reinterpret_cast<__m128i*>(&matrix_34.vec1), 0x00));
+                __m128 yyyy = _mm_castsi128_ps(_mm_shuffle_epi32(*reinterpret_cast<__m128i*>(&matrix_34.vec1), 0x55));
+                __m128 zwxy = _mm_castsi128_ps(_mm_shuffle_epi32(*reinterpret_cast<__m128i*>(&matrix_34.vec1), 0x8E));
+                __m128 wzyw = _mm_castsi128_ps(_mm_shuffle_epi32(*reinterpret_cast<__m128i*>(&matrix_34.vec1), 0xDB));
+                __m128 zzzz = _mm_castsi128_ps(_mm_shuffle_epi32(*reinterpret_cast<__m128i*>(&matrix_34.vec1), 0xAA));
+                __m128 yxwy = _mm_castsi128_ps(_mm_shuffle_epi32(*reinterpret_cast<__m128i*>(&matrix_34.vec1), 0x71));
+
+                __m128 tmp7 = _mm_mul_ps(*reinterpret_cast<__m128*>(&matrix_34.vec2), result);
+
+                result = _mm_add_ps(
+                    _mm_add_ps(
+                        _mm_add_ps(
+                            _mm_mul_ps(
+                                _mm_sub_ps(
+                                    _mm_mul_ps(_mm_mul_ps(xxxx, mul_vec1), zwxy),
+                                    _mm_mul_ps(_mm_mul_ps(yyyy, mul_vec2), wzyw)),
+                                _mm_castsi128_ps(_mm_shuffle_epi32(_mm_castps_si128(tmp7), 0xAA))),
+                            _mm_mul_ps(
+                                _mm_sub_ps(
+                                    _mm_mul_ps(_mm_mul_ps(zzzz, mul_vec2), wzyw),
+                                    _mm_mul_ps(_mm_mul_ps(xxxx, mul_vec0), yxwy)),
+                                _mm_castsi128_ps(_mm_shuffle_epi32(_mm_castps_si128(tmp7), 0x55)))),
+                        _mm_add_ps(
+                            _mm_mul_ps(
+                                _mm_sub_ps(
+                                    _mm_mul_ps(_mm_mul_ps(yyyy, mul_vec0), yxwy),
+                                    _mm_mul_ps(_mm_mul_ps(zzzz, mul_vec1), zwxy)),
+                                _mm_castsi128_ps(_mm_shuffle_epi32(_mm_castps_si128(tmp7), 0x00))),
+                            tmp7)), *reinterpret_cast<__m128*>(&matrix_34.vec0));
+
+                //transform_index = *reinterpret_cast<int*>(reinterpret_cast<uintptr_t>(index_buffer) + 0x4 * transform_index);
+                transform_index = m_Memory->Read<int>(reinterpret_cast<uintptr_t>(index_buffer) + 0x4 * transform_index);
+            }
+            catch (...)
+            {
+                printf("shit 42\n");
+                free(matrix_buffer);
+                free(index_buffer);
+                return Vector3(0, 0, 0);
+            }
+        }
+
+        free(matrix_buffer);
+        free(index_buffer);
+
+        return Vector3(result.m128_f32[0], result.m128_f32[1], result.m128_f32[2]);
+    }
+
+    Vector3 GetPosition(uintptr_t transform_internal)
+    {
+        // https://www.unknowncheats.me/forum/unity/280145-unity-external-bone-position-transform.html
+
+        auto some_ptr = m_Memory->Read<uint64_t>(transform_internal + 0x38);
+        auto index = m_Memory->Read<int32_t>(transform_internal + 0x38 + sizeof(uint64_t));
+        if (!some_ptr)
+            return Vector3();
+
+        auto relation_array = m_Memory->Read<uint64_t>(some_ptr + 0x8);
+        if (!relation_array)
+            return Vector3();
+
+        auto dependency_index_array = m_Memory->Read<uint64_t>(some_ptr + 0x10);
+        if (!dependency_index_array)
+            return Vector3();
+
+        __m128i temp_0;
+        __m128 xmmword_1410D1340 = { -2.f, 2.f, -2.f, 0.f };
+        __m128 xmmword_1410D1350 = { 2.f, -2.f, -2.f, 0.f };
+        __m128 xmmword_1410D1360 = { -2.f, -2.f, 2.f, 0.f };
+        __m128 temp_1;
+        __m128 temp_2;
+        auto temp_main = m_Memory->Read<__m128>(relation_array + index * 48);
+        auto dependency_index = m_Memory->Read<int32_t>(dependency_index_array + index);
+
+        while (dependency_index >= 0)
+        {
+            auto relation_index = 6 * dependency_index;
+
+            temp_0 = m_Memory->Read<__m128i>(relation_array + 8 * relation_index + 16);
+            temp_1 = m_Memory->Read<__m128>(relation_array + 8 * relation_index + 32);
+            temp_2 = m_Memory->Read<__m128>(relation_array + 8 * relation_index);
+
+            __m128 v10 = _mm_mul_ps(temp_1, temp_main);
+            __m128 v11 = _mm_castsi128_ps(_mm_shuffle_epi32(temp_0, 0));
+            __m128 v12 = _mm_castsi128_ps(_mm_shuffle_epi32(temp_0, 85));
+            __m128 v13 = _mm_castsi128_ps(_mm_shuffle_epi32(temp_0, -114));
+            __m128 v14 = _mm_castsi128_ps(_mm_shuffle_epi32(temp_0, -37));
+            __m128 v15 = _mm_castsi128_ps(_mm_shuffle_epi32(temp_0, -86));
+            __m128 v16 = _mm_castsi128_ps(_mm_shuffle_epi32(temp_0, 113));
+            __m128 v17 = _mm_add_ps(
+                _mm_add_ps(
+                    _mm_add_ps(
+                        _mm_mul_ps(
+                            _mm_sub_ps(
+                                _mm_mul_ps(_mm_mul_ps(v11, xmmword_1410D1350), v13),
+                                _mm_mul_ps(_mm_mul_ps(v12, xmmword_1410D1360), v14)),
+                            _mm_castsi128_ps(_mm_shuffle_epi32(_mm_castps_si128(v10), -86))),
+                        _mm_mul_ps(
+                            _mm_sub_ps(
+                                _mm_mul_ps(_mm_mul_ps(v15, xmmword_1410D1360), v14),
+                                _mm_mul_ps(_mm_mul_ps(v11, xmmword_1410D1340), v16)),
+                            _mm_castsi128_ps(_mm_shuffle_epi32(_mm_castps_si128(v10), 85)))),
+                    _mm_add_ps(
+                        _mm_mul_ps(
+                            _mm_sub_ps(
+                                _mm_mul_ps(_mm_mul_ps(v12, xmmword_1410D1340), v16),
+                                _mm_mul_ps(_mm_mul_ps(v15, xmmword_1410D1350), v13)),
+                            _mm_castsi128_ps(_mm_shuffle_epi32(_mm_castps_si128(v10), 0))),
+                        v10)),
+                temp_2);
+
+            temp_main = v17;
+            dependency_index = m_Memory->Read<int32_t>(dependency_index_array + dependency_index);
+        }
+
+        return *reinterpret_cast<Vector3*>(&temp_main);
+    }
+
+    struct Quaternion
+    {
+        float x, y, z, w;
+    };
+
+    //For sizeof(TMatrix) == 0x28
+    /*struct TMatrix
+    {
+        Vector3 position;
+        Quaternion rotation;
+        Vector3 scale;
+    };*/
+
+    //For sizeof(TMatrix) == 0x30
+    struct TMatrix
+    {
+        Vector4 position;
+        Quaternion rotation;
+        Vector4 scale;
+    };
+
+    Vector3 Transform_getPosition(uintptr_t transform_internal)
+    {
+        // https://www.unknowncheats.me/forum/unity/479921-external-world-position-transform.html
+
+        uintptr_t matrix = m_Memory->Read<uintptr_t>(transform_internal + 0x38);
+        uintptr_t index = m_Memory->Read<uintptr_t>(transform_internal + 0x40);
+
+        uintptr_t matrix_list = m_Memory->Read<uintptr_t>(matrix + 0x18);
+        uintptr_t matrix_indices = m_Memory->Read<uintptr_t>(matrix + 0x20);
+
+        Vector3 result = m_Memory->Read<Vector3>(matrix_list + sizeof(TMatrix) * index);
+        int transformIndex = m_Memory->Read<int>(matrix_indices + sizeof(int) * index);
+
+        while (transformIndex >= 0)
+        {
+            TMatrix tMatrix = m_Memory->Read<TMatrix>(matrix_list + sizeof(TMatrix) * transformIndex);
+
+            float rotX = tMatrix.rotation.x;
+            float rotY = tMatrix.rotation.y;
+            float rotZ = tMatrix.rotation.z;
+            float rotW = tMatrix.rotation.w;
+
+            float scaleX = result.x * tMatrix.scale.x;
+            float scaleY = result.y * tMatrix.scale.y;
+            float scaleZ = result.z * tMatrix.scale.z;
+
+            result.x = tMatrix.position.x + scaleX +
+                (scaleX * ((rotY * rotY * -2.0) - (rotZ * rotZ * 2.0))) +
+                (scaleY * ((rotW * rotZ * -2.0) - (rotY * rotX * -2.0))) +
+                (scaleZ * ((rotZ * rotX * 2.0) - (rotW * rotY * -2.0)));
+            result.y = tMatrix.position.y + scaleY +
+                (scaleX * ((rotX * rotY * 2.0) - (rotW * rotZ * -2.0))) +
+                (scaleY * ((rotZ * rotZ * -2.0) - (rotX * rotX * 2.0))) +
+                (scaleZ * ((rotW * rotX * -2.0) - (rotZ * rotY * -2.0)));
+            result.z = tMatrix.position.z + scaleZ +
+                (scaleX * ((rotW * rotY * -2.0) - (rotX * rotZ * -2.0))) +
+                (scaleY * ((rotY * rotZ * 2.0) - (rotW * rotX * -2.0))) +
+                (scaleZ * ((rotX * rotX * -2.0) - (rotY * rotY * 2.0)));
+
+            transformIndex = m_Memory->Read<int>(matrix_indices + sizeof(int) * transformIndex);
+        }
+
+        return result;
+    }
+
+    std::vector<Bone> ReadBones(uintptr_t address)
+    {
+        std::vector<Bone> bones;
+
+        std::vector<uintptr_t> hitboxes = Memory::ReadArray<uintptr_t>(m_ProcessHandle, address);
+
+        for (size_t i = 0; i < hitboxes.size(); i++)
+        {
+            uintptr_t hitbox = hitboxes[i];
+
+            int type = m_Memory->Read<int>(hitbox + 0x30);
+            uintptr_t transformInternal = m_Memory->ReadChain(hitbox + 0x28, { 0x10, 0x0 });
+
+            Vector3 pos;
+
+            //pos = m_Memory->Read<Vector3>(m_Memory->Read<uintptr_t>(transformInternal + 0x38) + 0x90);
+            pos = get_bone_position(transformInternal);
+
+            // smth wrong
+            //pos = get_position(transformInternal);
+            //pos = GetPosition(transformInternal);
+            //pos = Transform_getPosition(transformInternal);
+
+            Bone b = { type, pos };
+            bones.push_back(b);
+        }
+
+        return bones;
+    }
+
     void ReadHandler(OverlayApp* overlay)
     {
         if (m_StaticBase == 0)
@@ -306,18 +669,8 @@ namespace battlebit
 
         if (localPlayerBase == 0)
         {
-            //std::cout << "No player found!" << std::endl;
             return;
         }
-
-        // playerNetworkBase + 0x58 = NetView (view)
-        // view + 0x48 = NetworkClient (owner)
-        // owner + 0x3c = lastSpawmTime (just for testing)
-        // owner + 0x40 = PlayerStats
-        // owner + 0x50 = nickname
-        // owner + 0x58 = fullname
-        // owner + 0x60 = scroreboardname
-        // owner + 0x68 = chatname
 
         uintptr_t fpManagerBase = m_Memory->Read<uintptr_t>(localPlayerBase + 0x20);
 
@@ -327,11 +680,6 @@ namespace battlebit
 
         uintptr_t listAddress = m_Memory->Read<uintptr_t>(m_StaticBase + 0x18);
         std::vector<uintptr_t> players = Memory::ReadList<uintptr_t>(m_ProcessHandle, listAddress);
-
-        //system("cls");
-
-        /*Vector2Int windowSize = m_Memory->Read<Vector2Int>(gameoverlayrendererBase + 0x1941A4);
-        printf("Window size: (%d, %d)\n", windowSize.x, windowSize.y);*/
 
         PlayerNetworkState localState = GetPlayerData(localPlayerBase);
 
@@ -431,6 +779,72 @@ namespace battlebit
                             overlay->Draw()->Text(screenPos.x, screenPos.y - 10, L"%d", i);
                         }
                     }*/
+
+                    if (state.isDown)
+                    {
+                        continue;
+                    }
+
+                    /*if (state.DistanceToLocalPlayer > 50)
+                    {
+                        continue;
+                    }*/
+
+                    if (!state.inFrustum)
+                    {
+                        continue;
+                    }
+
+                    std::vector<Bone> bones = ReadBones((uintptr_t)state.HitBoxesArray);
+
+                    // remap bones
+
+                    for (size_t i = 0; i < bones.size(); i++)
+                    {
+                        Bone b = bones[i];
+
+                        if (World2Viewport(matrix, b.position, viewportPos))
+                        {
+                            screenPos = Viewport2Screen(viewportPos, screenSize);
+
+                            bones[i].position = Vector3(screenPos.x, screenPos.y, 0);
+
+                            /*overlay->Draw()->Circle(screenPos.x, screenPos.y, 2);
+                            overlay->Draw()->Text(screenPos.x, screenPos.y - 10, L"%d: %d", i, b.index);*/
+                        }
+                    }
+
+                    Vector3 head = bones[7].position;
+                    Vector3 neck = bones[6].position;
+                    Vector3 body = bones[5].position;
+                    Vector3 torso = bones[4].position;
+
+                    Vector3 leftLegUp = bones[0].position;
+                    Vector3 leftLegDown = bones[1].position;
+                    Vector3 rightLegUp = bones[2].position;
+                    Vector3 rightLegDown = bones[3].position;
+
+                    Vector3 leftArmUp = bones[8].position;
+                    Vector3 leftArmDown = bones[9].position;
+                    Vector3 rightArmUp = bones[10].position;
+                    Vector3 rightArmDown = bones[11].position;
+
+                    float headRadius = Vector2::Distance(Vector2(head.x, head.y), Vector2(neck.x, neck.y));
+
+                    overlay->Draw()->Circle(head.x, head.y, headRadius);
+                    overlay->Draw()->Line(head.x, head.y, neck.x, neck.y);
+                    overlay->Draw()->Line(neck.x, neck.y, body.x, body.y);
+                    overlay->Draw()->Line(body.x, body.y, torso.x, torso.y);
+
+                    overlay->Draw()->Line(torso.x, torso.y, leftLegUp.x, leftLegUp.y);
+                    overlay->Draw()->Line(leftLegUp.x, leftLegUp.y, leftLegDown.x, leftLegDown.y);
+                    overlay->Draw()->Line(torso.x, torso.y, rightLegUp.x, rightLegUp.y);
+                    overlay->Draw()->Line(rightLegUp.x, rightLegUp.y, rightLegDown.x, rightLegDown.y);
+
+                    overlay->Draw()->Line(body.x, body.y, leftArmUp.x, leftArmUp.y);
+                    overlay->Draw()->Line(leftArmUp.x, leftArmUp.y, leftArmDown.x, leftArmDown.y);
+                    overlay->Draw()->Line(body.x, body.y, rightArmUp.x, rightArmUp.y);
+                    overlay->Draw()->Line(rightArmUp.x, rightArmUp.y, rightArmDown.x, rightArmDown.y);
                 }
             }
         }
@@ -461,7 +875,7 @@ namespace battlebit
 
         m_Memory = new MemoryContext(m_ProcessHandle);
 
-        m_StaticBase = m_Memory->ReadChain((uintptr_t)m_GameAssemblyModule.modBaseAddr + 0x1916810, { 0xB8, 0x0 });
+        m_StaticBase = m_Memory->ReadChain((uintptr_t)m_GameAssemblyModule.modBaseAddr + 0x19178D8, { 0xB8, 0x0 });
 
         if (m_StaticBase == 0)
         {
