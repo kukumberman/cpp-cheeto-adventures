@@ -15,6 +15,7 @@
 #include <emmintrin.h>
 #include <xmmintrin.h>
 #include "xorstr.hpp"
+#include "Cipher.h"
 
 namespace battlebit
 {
@@ -234,8 +235,12 @@ namespace battlebit
         return name;
     }
 
-    nlohmann::json s1;
+    Cipher m_Cipher = Cipher(xorstr_("best security ever"));
+
+    nlohmann::json m_JsonData;
     offsets::Offsets m_Offsets;
+
+    bool m_AllowExecution = true;
 
     MODULEENTRY32 m_GameAssemblyModule;
 
@@ -282,6 +287,14 @@ namespace battlebit
         return state;
     }
 
+    int NotifyPause(std::string message)
+    {
+        std::cout << message << std::endl;
+        std::cout << xorstr_("Press any key to close") << std::endl;
+        getchar();
+        return 0;
+    }
+
     bool InitNoRecoil()
     {
         uintptr_t start = (uintptr_t)m_GameAssemblyModule.modBaseAddr;
@@ -296,8 +309,6 @@ namespace battlebit
             return false;
         }
 
-        printf(xorstr_("No recoil found - %llx\n"), value);
-
         weaponAccuracyShot = value + m_Offsets.NoRecoil.WeaponAccuracyShot;
         fpsControllerAddRecoil = value + m_Offsets.NoRecoil.FPControllerAddRecoil;
         recoilSimulatorFire = value + m_Offsets.NoRecoil.RecoilSimulatorFire;
@@ -307,6 +318,11 @@ namespace battlebit
         ReadProcessMemory(m_ProcessHandle, (LPCVOID)fpsControllerAddRecoil, &bufferAngles, 5, 0);
         ReadProcessMemory(m_ProcessHandle, (LPCVOID)recoilSimulatorFire, &bufferAnim, 5, 0);
 
+#ifdef _DEBUG
+        printf(xorstr_("No recoil found - %llx\n"), value);
+#else
+        printf(xorstr_("No recoil found!\n"));
+#endif
         return true;
     }
 
@@ -726,6 +742,11 @@ namespace battlebit
 
     void ReadHandler(OverlayApp* overlay)
     {
+        if (!m_AllowExecution)
+        {
+            return;
+        }
+
         if (m_StaticBase == 0)
         {
             return;
@@ -941,12 +962,19 @@ namespace battlebit
 
     bool LoadViaNetwork(std::string& output)
     {
-        std::string link = xorstr_("https://raw.githubusercontent.com/Earth-Power-Games/public/main/latest.json");
+        std::string link;
 
+#ifdef _DEBUG
+        assert(false);
+#else
+        link = xorstr_("https://raw.githubusercontent.com/Earth-Power-Games/public/main/dubbletoke.json");
+#endif
         cpr::Response r = cpr::Get(cpr::Url(link));
 
         if (r.error)
         {
+            std::cout << r.status_code << std::endl;
+            std::cout << r.error.message << std::endl;
             return false;
         }
 
@@ -982,7 +1010,7 @@ namespace battlebit
     {
         auto splitted = Split(path, ".");
 
-        nlohmann::json base = s1;
+        nlohmann::json base = m_JsonData;
 
         for (size_t i = 0; i < splitted.size(); i++)
         {
@@ -1018,19 +1046,36 @@ namespace battlebit
         m_Offsets.FPMouseLook.Yaw = 0;
     }
 
-	void RunNew()
+	int RunNew()
 	{
         std::string str;
         
-        //if (LoadFromFile(json))
+#ifdef _DEBUG
+        if (!LoadFromFile(str))
+        {
+            return NotifyPause(xorstr_("Unable to get offsets from file"));
+        }
+#else
         if (!LoadViaNetwork(str))
         {
-            std::cout << xorstr_("Unable to get offsets") << std::endl;
-            getchar();
-            return;
+            return NotifyPause(xorstr_("Unable to get offsets"));
         }
 
-        s1 = nlohmann::json::parse(str);
+        str = m_Cipher.Decrypt(str);
+#endif
+        m_JsonData = nlohmann::json::parse(str);
+
+        if (m_JsonData[xorstr_("IsUnderMaintenance")].get<bool>())
+        {
+            return NotifyPause(xorstr_("This application is under maintenance"));
+        }
+
+        if (m_JsonData[xorstr_("ForceQuit")].get<bool>())
+        {
+            return 0;
+        }
+
+        m_AllowExecution = m_JsonData[xorstr_("AllowExecution")].get<bool>();
 
         LoadOffsets();
 
@@ -1038,18 +1083,14 @@ namespace battlebit
 
         if (!Process::FindProcess(L"BattleBit.exe", processModule))
         {
-            std::cout << xorstr_("Unable to find the process!") << std::endl;
-            getchar();
-            return;
+            return NotifyPause(xorstr_("Unable to find the process!"));
         }
 
         m_ProcessHandle = OpenProcess(PROCESS_ALL_ACCESS, false, processModule.th32ProcessID);
 
         if (!Process::GetProcessModule(processModule.th32ProcessID, L"GameAssembly.dll", m_GameAssemblyModule))
         {
-            std::cout << xorstr_("Unable to find GameAssembly.dll") << std::endl;
-            getchar();
-            return;
+            return NotifyPause(xorstr_("Unable to find GameAssembly.dll"));
         }
 
         m_Memory = new MemoryContext(m_ProcessHandle);
@@ -1069,8 +1110,12 @@ namespace battlebit
             }
         }
 
+#ifdef _DEBUG
         printf(xorstr_("Static base - %llx\n"), m_StaticBase);
-
+#else
+        printf(xorstr_("Player Found!\n"));
+#endif
+        
         m_NoRecoilInitialized = InitNoRecoil();
         if (!m_NoRecoilInitialized)
         {
@@ -1086,6 +1131,8 @@ namespace battlebit
         m_Overlay->AddCallback(Keyboard);
 
         m_Overlay->Run();
+
+        return 0;
 	}
 
     void Foo(OverlayApp* overlay)
