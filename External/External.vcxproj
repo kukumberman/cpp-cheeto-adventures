@@ -154,6 +154,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="battlebit.h" />
+    <ClInclude Include="Cipher.h" />
     <ClInclude Include="DeviceContext.h" />
     <ClInclude Include="DrawingContext.h" />
     <ClInclude Include="Gradient.h" />
