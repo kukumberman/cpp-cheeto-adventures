@@ -1,6 +1,10 @@
 #pragma once
 #include <iostream>
 #include <vector>
+#include <fstream>
+#include <string>
+#include <cpr/cpr.h>
+#include <nlohmann/json.hpp>
 #include "Overlay.h"
 #include "Process.h"
 #include "Memory.h"
@@ -10,14 +14,64 @@
 #include "Radar.h"
 #include <emmintrin.h>
 #include <xmmintrin.h>
+#include "xorstr.hpp"
 
 namespace battlebit
 {
+    namespace offsets
+    {
+        struct NoRecoil
+        {
+            ptrdiff_t WeaponAccuracyShot;
+            ptrdiff_t FPControllerAddRecoil;
+            ptrdiff_t RecoilSimulatorFire;
+        };
+
+        struct PlayerNetworkStatic
+        {
+            ptrdiff_t LocalPlayer;
+            ptrdiff_t InstancesList;
+        };
+
+        struct PlayerNetwork
+        {
+            ptrdiff_t FPController;
+            ptrdiff_t THPController;
+            ptrdiff_t PlayerNetworkState;
+            ptrdiff_t NetView;
+        };
+
+        struct FPController
+        {
+            ptrdiff_t Camera;
+            ptrdiff_t FPMouseLook;
+        };
+
+        struct FPMouseLook
+        {
+            ptrdiff_t Pitch;
+            ptrdiff_t Yaw;
+        };
+
+        struct Offsets
+        {
+            NoRecoil NoRecoil;
+            PlayerNetworkStatic PlayerNetworkStatic;
+            PlayerNetwork PlayerNetwork;
+            FPController FPController;
+            FPMouseLook FPMouseLook;
+        };
+    }
+
     struct Bone
     {
         int index;
         Vector3 position;
     };
+
+    std::string FromJson(std::string path);
+
+    int GetOffset(std::string path);
 
     void PrintMemory(const HANDLE hProcess)
     {
@@ -67,6 +121,7 @@ namespace battlebit
         return false;
     }
 
+    /*
     void RunOld()
     {
         PROCESSENTRY32 processModule;
@@ -145,6 +200,7 @@ namespace battlebit
 
         std::cout << "Finish" << std::endl;
     }
+    */
 
     void* ReadBytes(const HANDLE hProcess, const uintptr_t address, const int count)
     {
@@ -178,6 +234,9 @@ namespace battlebit
         return name;
     }
 
+    nlohmann::json s1;
+    offsets::Offsets m_Offsets;
+
     MODULEENTRY32 m_GameAssemblyModule;
 
     OverlayApp* m_Overlay = nullptr;
@@ -188,6 +247,8 @@ namespace battlebit
 
     bool m_NoRecoilInitialized = false;
     bool m_NoRecoil = false;
+
+    bool m_DrawSkeleton = true;
 
     BYTE bufferSpread[5];
     BYTE bufferAngles[5];
@@ -216,7 +277,7 @@ namespace battlebit
 
     PlayerNetworkState GetPlayerData(uintptr_t address)
     {
-        uintptr_t stateAddress = m_Memory->Read<uintptr_t>(address + 0x30);
+        uintptr_t stateAddress = m_Memory->Read<uintptr_t>(address + m_Offsets.PlayerNetwork.PlayerNetworkState);
         PlayerNetworkState state = m_Memory->Read<PlayerNetworkState>(stateAddress);
         return state;
     }
@@ -228,20 +289,18 @@ namespace battlebit
 
         // or instead of pattern scanning use GameAssembly.dll+3eda30 offset to find function base (outdated since update)
 
-        const char* signature = "40 55 53 48 8d 6c 24 ? 48 81 ec ? ? ? ? 80 3d ? ? ? ? ? 48 8b d9 75 ? 8b 0d ? ? ? ? e8 ? ? ? ? c6 05 ? ? ? ? ? 48 8b 83";
-
-        uintptr_t value = m_Memory->FindSignatureEx(signature, start, end);
+        uintptr_t value = m_Memory->FindSignatureEx(FromJson(xorstr_("Signatures.HandleShootingBase")).c_str(), start, end);
 
         if (value == 0)
         {
             return false;
         }
 
-        printf("No recoil found - %llx\n", value);
+        printf(xorstr_("No recoil found - %llx\n"), value);
 
-        weaponAccuracyShot = value + 0x3EA;      // WeaponAccuracy:Shoot - spread
-        fpsControllerAddRecoil = value + 0xEB1;  // FPController:AddRecoil - euler angles
-        recoilSimulatorFire = value + 0xEDA;     // RecoilSimulator:Fire - weapon procedural animation
+        weaponAccuracyShot = value + m_Offsets.NoRecoil.WeaponAccuracyShot;
+        fpsControllerAddRecoil = value + m_Offsets.NoRecoil.FPControllerAddRecoil;
+        recoilSimulatorFire = value + m_Offsets.NoRecoil.RecoilSimulatorFire;
 
         // todo refactor
         ReadProcessMemory(m_ProcessHandle, (LPCVOID)weaponAccuracyShot, &bufferSpread, 5, 0);
@@ -268,7 +327,14 @@ namespace battlebit
             m_Memory->PatchEx(recoilSimulatorFire, bufferAnim, 5);
         }
 
-        std::cout << "Is recoil disabled: " << (m_NoRecoil ? "yes" : "no") << std::endl;
+        printf(xorstr_("Is recoil disabled: %s\n"), m_NoRecoil ? xorstr_("yes") : xorstr_("no"));
+    }
+
+    void ToggleSkeleton()
+    {
+        m_DrawSkeleton = !m_DrawSkeleton;
+
+        printf(xorstr_("Draw skeleton: %s\n"), m_DrawSkeleton ? xorstr_("yes") : xorstr_("no"));
     }
 
     void Render(OverlayApp* overlay)
@@ -292,6 +358,10 @@ namespace battlebit
             {
                 ToggleRecoil();
             }
+        }
+        else if (GetAsyncKeyState(VK_NUMPAD7) & 1)
+        {
+            ToggleSkeleton();
         }
     }
 
@@ -663,7 +733,7 @@ namespace battlebit
 
         Vector2 screenSize = { (float)overlay->Width(), (float)overlay->Height() };
 
-        uintptr_t localPlayerAddress = m_StaticBase + 0x8;
+        uintptr_t localPlayerAddress = m_StaticBase + m_Offsets.PlayerNetworkStatic.LocalPlayer;
 
         uintptr_t localPlayerBase = m_Memory->Read<uintptr_t>(localPlayerAddress);
 
@@ -672,13 +742,13 @@ namespace battlebit
             return;
         }
 
-        uintptr_t fpManagerBase = m_Memory->Read<uintptr_t>(localPlayerBase + 0x20);
+        uintptr_t fpManagerBase = m_Memory->Read<uintptr_t>(localPlayerBase + m_Offsets.PlayerNetwork.FPController);
 
-        uintptr_t cameraAddress = m_Memory->Read<uintptr_t>(fpManagerBase + 0x40) + 0x10;
+        uintptr_t cameraAddress = m_Memory->Read<uintptr_t>(fpManagerBase + m_Offsets.FPController.Camera) + 0x10;
         uintptr_t viewMatrixAddress = m_Memory->Read<uintptr_t>(cameraAddress) + 0xDC;
         Matrix4x4 matrix = m_Memory->Read<Matrix4x4>(viewMatrixAddress);
 
-        uintptr_t listAddress = m_Memory->Read<uintptr_t>(m_StaticBase + 0x18);
+        uintptr_t listAddress = m_Memory->Read<uintptr_t>(m_StaticBase + m_Offsets.PlayerNetworkStatic.InstancesList);
         std::vector<uintptr_t> players = Memory::ReadList<uintptr_t>(m_ProcessHandle, listAddress);
 
         PlayerNetworkState localState = GetPlayerData(localPlayerBase);
@@ -739,11 +809,9 @@ namespace battlebit
                 continue;
             }
 
-            uintptr_t netViewAddress = m_Memory->Read<uintptr_t>(address + 0x70);
-
+            /*uintptr_t netViewAddress = m_Memory->Read<uintptr_t>(address + 0x70);
             uintptr_t networkClientBase = m_Memory->Read<uintptr_t>(netViewAddress + 0x48);
-
-            uintptr_t nicknameAddress = m_Memory->Read<uintptr_t>(networkClientBase + 0x50);
+            uintptr_t nicknameAddress = m_Memory->Read<uintptr_t>(networkClientBase + 0x50);*/
 
             //char* name = ReadUnicodeString(m_ProcessHandle, nicknameAddress);
             //wchar_t* name = ReadUnityString(m_ProcessHandle, nicknameAddress);
@@ -787,6 +855,11 @@ namespace battlebit
                     }*/
 
                     if (state.isDown)
+                    {
+                        continue;
+                    }
+
+                    if (!m_DrawSkeleton)
                     {
                         continue;
                     }
@@ -849,13 +922,123 @@ namespace battlebit
         m_Radar.Draw(overlay);
     }
 
+    bool LoadFromFile(std::string& output)
+    {
+        //return std::filesystem::current_path().string();
+
+        std::ifstream file;
+        
+        file.open(xorstr_("latest.json"));
+        if (file.is_open())
+        {
+            output = std::string((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+            file.close();
+            return true;
+        }
+
+        return false;
+    }
+
+    bool LoadViaNetwork(std::string& output)
+    {
+        std::string link = xorstr_("https://raw.githubusercontent.com/Earth-Power-Games/public/main/latest.json");
+
+        cpr::Response r = cpr::Get(cpr::Url(link));
+
+        if (r.error)
+        {
+            return false;
+        }
+
+        if (r.status_code == 200)
+        {
+            output = r.text;
+            return true;
+        }
+
+        return false;
+    }
+
+    std::vector<std::string> Split(std::string text, std::string delimiter)
+    {
+        std::vector<std::string> data;
+
+        auto start = 0U;
+        auto end = text.find(delimiter);
+
+        while (end != std::string::npos)
+        {
+            data.push_back(text.substr(start, end - start));
+            start = end + delimiter.length();
+            end = text.find(delimiter, start);
+        }
+
+        data.push_back(text.substr(start, end));
+
+        return data;
+    }
+
+    std::string FromJson(std::string path)
+    {
+        auto splitted = Split(path, ".");
+
+        nlohmann::json base = s1;
+
+        for (size_t i = 0; i < splitted.size(); i++)
+        {
+            base = base[splitted[i]];
+        }
+
+        return base.get<std::string>();
+    }
+
+    int GetOffset(std::string path)
+    {
+        return strtol(FromJson(path).c_str(), 0, 16);
+    }
+
+    void LoadOffsets()
+    {
+        m_Offsets.NoRecoil.WeaponAccuracyShot = GetOffset(xorstr_("Offsets.Battlebit.NoRecoil.WeaponAccuracy:Shoot"));
+        m_Offsets.NoRecoil.FPControllerAddRecoil = GetOffset(xorstr_("Offsets.Battlebit.NoRecoil.FPController:AddRecoil"));
+        m_Offsets.NoRecoil.RecoilSimulatorFire = GetOffset(xorstr_("Offsets.Battlebit.NoRecoil.RecoilSimulator:Fire"));
+
+        m_Offsets.PlayerNetworkStatic.LocalPlayer = GetOffset(xorstr_("Offsets.Battlebit.PlayerNetworkStatic.LocalPlayer"));
+        m_Offsets.PlayerNetworkStatic.InstancesList = GetOffset(xorstr_("Offsets.Battlebit.PlayerNetworkStatic.InstancesList"));
+
+        m_Offsets.PlayerNetwork.FPController = GetOffset(xorstr_("Offsets.Battlebit.PlayerNetwork.FPController"));
+        m_Offsets.PlayerNetwork.THPController = 0;
+        m_Offsets.PlayerNetwork.PlayerNetworkState = GetOffset(xorstr_("Offsets.Battlebit.PlayerNetwork.PlayerNetworkState"));
+        m_Offsets.PlayerNetwork.NetView = 0;
+
+        m_Offsets.FPController.Camera = GetOffset(xorstr_("Offsets.Battlebit.FPController.Camera"));
+        m_Offsets.FPController.FPMouseLook = 0;
+
+        m_Offsets.FPMouseLook.Pitch = 0;
+        m_Offsets.FPMouseLook.Yaw = 0;
+    }
+
 	void RunNew()
 	{
+        std::string str;
+        
+        //if (LoadFromFile(json))
+        if (!LoadViaNetwork(str))
+        {
+            std::cout << xorstr_("Unable to get offsets") << std::endl;
+            getchar();
+            return;
+        }
+
+        s1 = nlohmann::json::parse(str);
+
+        LoadOffsets();
+
         PROCESSENTRY32 processModule;
 
         if (!Process::FindProcess(L"BattleBit.exe", processModule))
         {
-            std::cout << "Unable to find the process!" << std::endl;
+            std::cout << xorstr_("Unable to find the process!") << std::endl;
             getchar();
             return;
         }
@@ -864,20 +1047,21 @@ namespace battlebit
 
         if (!Process::GetProcessModule(processModule.th32ProcessID, L"GameAssembly.dll", m_GameAssemblyModule))
         {
-            std::cout << "Unable to find GameAssembly.dll" << std::endl;
+            std::cout << xorstr_("Unable to find GameAssembly.dll") << std::endl;
             getchar();
             return;
         }
 
         m_Memory = new MemoryContext(m_ProcessHandle);
 
-        m_StaticBase = m_Memory->ReadChain((uintptr_t)m_GameAssemblyModule.modBaseAddr + 0x19178D8, { 0xB8, 0x0 });
+        // this produces shit even with wrong offset
+        //m_StaticBase = m_Memory->ReadChain((uintptr_t)m_GameAssemblyModule.modBaseAddr + 0x19178D8, { 0xB8, 0x0 });
 
         if (m_StaticBase == 0)
         {
-            std::cout << "Static base not found - trying to scan" << std::endl;
+            std::cout << xorstr_("Static base not found - trying to scan") << std::endl;
             
-            m_StaticBase = m_Memory->FindSignatureEx("00 00 C8 42 00 00 0C 42");
+            m_StaticBase = m_Memory->FindSignatureEx(FromJson(xorstr_("Signatures.PlayerNetworkStaticBase")).c_str());
 
             if (m_StaticBase == 0)
             {
@@ -885,12 +1069,12 @@ namespace battlebit
             }
         }
 
-        printf("Static base - %llx\n", m_StaticBase);
+        printf(xorstr_("Static base - %llx\n"), m_StaticBase);
 
         m_NoRecoilInitialized = InitNoRecoil();
         if (!m_NoRecoilInitialized)
         {
-            std::cout << "No recoil hack is not allowed!" << std::endl;
+            std::cout << xorstr_("No recoil hack is not allowed!") << std::endl;
         }
 
         m_Gradient.initialize(0, 1, m_GradientColors);
