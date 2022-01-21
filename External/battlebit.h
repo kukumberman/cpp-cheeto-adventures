@@ -240,8 +240,8 @@ namespace battlebit
         printf("No recoil found - %llx\n", value);
 
         weaponAccuracyShot = value + 0x3EA;      // WeaponAccuracy:Shoot - spread
-        fpsControllerAddRecoil = value + 0xEF6;  // FPController:AddRecoil - euler angles
-        recoilSimulatorFire = value + 0xF1F;     // RecoilSimulator:Fire - weapon procedural animation
+        fpsControllerAddRecoil = value + 0xEB1;  // FPController:AddRecoil - euler angles
+        recoilSimulatorFire = value + 0xEDA;     // RecoilSimulator:Fire - weapon procedural animation
 
         // todo refactor
         ReadProcessMemory(m_ProcessHandle, (LPCVOID)weaponAccuracyShot, &bufferSpread, 5, 0);
@@ -721,8 +721,23 @@ namespace battlebit
 
             PlayerNetworkState state = GetPlayerData(address);
 
+            if (!state.isConnected) continue;
+
             if (state.isMine) continue;
             if (state.isFriendly) continue;
+
+            Vector3 pos = state.ClientPosition;
+
+            // radar stuff
+            if (!state.isDown)
+            {
+                m_Radar.Add(Vector2(pos.x, pos.z));
+            }
+
+            if (!state.inFrustum)
+            {
+                continue;
+            }
 
             uintptr_t netViewAddress = m_Memory->Read<uintptr_t>(address + 0x70);
 
@@ -733,15 +748,6 @@ namespace battlebit
             //char* name = ReadUnicodeString(m_ProcessHandle, nicknameAddress);
             //wchar_t* name = ReadUnityString(m_ProcessHandle, nicknameAddress);
             //delete name;
-
-            Vector3 pos = state.ClientPosition;
-            //printf("%zd: %llx [%d] (%.2f, %.2f, %.2f) %s \n", i, stateAddress, state.isFriendly, pos.x, pos.y, pos.z, name);
-
-            // radar stuff
-            if (!state.isDown)
-            {
-                m_Radar.Add(Vector2(pos.x, pos.z));
-            }
 
             float distance01 = state.DistanceToLocalPlayer / m_DistanceThreshold;
 
@@ -781,16 +787,6 @@ namespace battlebit
                     }*/
 
                     if (state.isDown)
-                    {
-                        continue;
-                    }
-
-                    /*if (state.DistanceToLocalPlayer > 50)
-                    {
-                        continue;
-                    }*/
-
-                    if (!state.inFrustum)
                     {
                         continue;
                     }
