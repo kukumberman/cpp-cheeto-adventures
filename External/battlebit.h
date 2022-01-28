@@ -383,7 +383,7 @@ namespace battlebit
 
     Vector3 GetShootingRangePosition()
     {
-        return { -367, 22, -280 };
+        return { -370, 22, -290 };
     }
 
     struct transform_access_read_only_t
@@ -783,8 +783,35 @@ namespace battlebit
         // radar shooting range example
         Vector3 world = GetShootingRangePosition();
         Vector2 target = Vector2(world.x, world.z);
-        
-        m_Radar.Add(target);
+
+        uintptr_t fpMouseLook = m_Memory->Read<uintptr_t>(fpManagerBase + m_Offsets.FPController.FPMouseLook);
+
+        // aim stuff
+        {
+            uintptr_t trInternal = m_Memory->ReadChain(fpMouseLook + 0x10, { 0x30, 0x30, 0x8, 0x0 });
+            Vector3 playerPos = get_bone_position(trInternal);
+
+            float rad2deg = 180.f / 3.14159;
+
+            Vector3 dir = world - playerPos;
+            float len = sqrt(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
+
+            Vector2 angles;
+
+            angles.x = asin(dir.y / len) * rad2deg;
+            angles.y = atan2(dir.x, dir.z) * rad2deg;
+
+            m_Memory->Write<float>(fpMouseLook + m_Offsets.FPMouseLook.Pitch, angles.x);
+            m_Memory->Write<float>(fpMouseLook + m_Offsets.FPMouseLook.Yaw, angles.y);
+
+            Vector2 sp;
+            if (World2Screen(matrix, screenSize, world, sp))
+            {
+                overlay->Draw()->Circle(sp.x, sp.y, 5);
+            }
+
+            m_Radar.Add(target);
+        }
 
         /*Vector2 viewportPos;
 
@@ -1040,10 +1067,10 @@ namespace battlebit
         m_Offsets.PlayerNetwork.NetView = 0;
 
         m_Offsets.FPController.Camera = GetOffset(xorstr_("Offsets.Battlebit.FPController.Camera"));
-        m_Offsets.FPController.FPMouseLook = 0;
+        m_Offsets.FPController.FPMouseLook = GetOffset(xorstr_("Offsets.Battlebit.FPController.FPMouseLook"));
 
-        m_Offsets.FPMouseLook.Pitch = 0;
-        m_Offsets.FPMouseLook.Yaw = 0;
+        m_Offsets.FPMouseLook.Pitch = GetOffset(xorstr_("Offsets.Battlebit.FPMouseLook.Pitch"));;
+        m_Offsets.FPMouseLook.Yaw = GetOffset(xorstr_("Offsets.Battlebit.FPMouseLook.Yaw"));;
     }
 
 	int RunNew()
