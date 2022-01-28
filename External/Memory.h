@@ -9,7 +9,7 @@ namespace Memory
 	template <typename T>
 	void Write(const HANDLE hProcess, const uintptr_t address, const T value)
 	{
-		WriteProcessMemory(hProcess, (LPCVOID)address, &value, sizeof(T), 0);
+		WriteProcessMemory(hProcess, (LPVOID)address, &value, sizeof(T), 0);
 	}
 
 	template<typename T>

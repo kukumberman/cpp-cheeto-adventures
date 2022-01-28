@@ -15,7 +15,7 @@ public:
 	template <typename T>
 	void Write(const uintptr_t address, const T value)
 	{
-		Memory::Write<T>(m_ProcessHandle, value);
+		Memory::Write<T>(m_ProcessHandle, address, value);
 	}
 
 	template <typename T>
@@ -44,10 +44,10 @@ public:
 
 	uintptr_t FindSignatureEx(const char* signature)
 	{
-		std::vector<char> pattern;
+		/*std::vector<char> pattern;
 		std::vector<char> mask;
-		Memory::ParsePattern(signature, pattern, mask);
-		return PatternScanEx(pattern.data(), mask.data(), 0x0, 0x7fffffffffff);
+		Memory::ParsePattern(signature, pattern, mask);*/
+		return FindSignatureEx(signature, 0x0, 0x7fffffffffff);
 	}
 
 	void PatchEx(const uintptr_t destination, const BYTE* source, const size_t size)
