@@ -1,0 +1,56 @@
+{
+  "TimeStamp": 1642801244,
+  "IsUnderMaintenance": false,
+  "Offsets": {
+    "Battlebit": {
+      "NoRecoil": {
+        "WeaponAccuracy:Shoot": "0x3EA",
+        "FPController:AddRecoil": "0xEB1",
+        "RecoilSimulator:Fire": "0xEDA"
+      },
+      "PlayerNetworkStatic": {
+        "LocalPlayer": "0x8",
+        "InstancesList": "0x18"
+      },
+      "PlayerNetwork": {
+        "FPController": "0x20",
+        "THPController": "0x28",
+        "PlayerNetworkState": "0x30",
+        "NetView": "0x70"
+      },
+      "FPController": {
+        "Camera": "0x40",
+        "FPMouseLook": "0x48"
+      },
+      "FPMouseLook": {
+        "Pitch": "0x58",
+        "Yaw": "0x60"
+      },
+      "PlayerNetworkState": {
+        "IsMine": "0x11",
+        "Health": "0x14",
+        "isDown": "0x6C",
+        "DistanceToLocalPlayer": "0x70",
+        "InFrustum": "0x74",
+        "IsFriendly": "0x98",
+        "HitBoxesArray": "0xC8",
+        "ClientPosition": "0xEC",
+        "MouseLook": "0x104"
+      }
+    },
+    "Unity": {
+      "Camera": {
+        "WorldToCameraMatrix": "0x5C",
+        "ProjectionMatrix": "0x9C",
+        "ViewMatrix": "0xDC",
+        "FieldOfView": "0x15C"
+      }
+    }
+  },
+  "Signatures": {
+    "PlayerNetworkStaticBase": "00 00 C8 42 00 00 0C 42",
+    "HandleShootingBase": "40 55 53 48 8d 6c 24 ? 48 81 ec ? ? ? ? 80 3d ? ? ? ? ? 48 8b d9 75 ? 8b 0d ? ? ? ? e8 ? ? ? ? c6 05 ? ? ? ? ? 48 8b 83"
+  },
+  "ForceQuit": false,
+  "AllowExecution": true
+}
