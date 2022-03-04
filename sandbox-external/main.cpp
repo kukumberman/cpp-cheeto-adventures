@@ -5,6 +5,10 @@
 #include "GameObject.h"
 #include "Component.h"
 #include "Camera.h"
+#include "Array.h"
+#include "List.h"
+#include "Dictionary.h"
+#include "Vector3.h"
 
 MemoryContext* MemoryContext::s_Instance = nullptr;
 
@@ -65,4 +69,12 @@ int main()
     Camera camera(cameraInternal);
 
     std::cout << camera.FieldOfView() << std::endl;
+
+    Array<int> array(MemoryContext::Instance()->ReadPointer(sandboxInstanceBase + 0x48));
+
+    List<float> list(MemoryContext::Instance()->ReadPointer(sandboxInstanceBase + 0x50));
+
+    Dictionary<int, uintptr_t> dict1(MemoryContext::Instance()->ReadPointer(sandboxInstanceBase + 0x68));
+
+    Dictionary<Vector3, float> dict2(MemoryContext::Instance()->ReadPointer(sandboxInstanceBase + 0x70));
 }
