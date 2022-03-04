@@ -142,13 +142,17 @@
     <ClCompile Include="main.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Array.h" />
     <ClInclude Include="Camera.h" />
     <ClInclude Include="common.h" />
     <ClInclude Include="Component.h" />
+    <ClInclude Include="Dictionary.h" />
     <ClInclude Include="GameObject.h" />
+    <ClInclude Include="List.h" />
     <ClInclude Include="MemoryContext.h" />
     <ClInclude Include="offsets.h" />
     <ClInclude Include="utils.h" />
+    <ClInclude Include="Vector3.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
