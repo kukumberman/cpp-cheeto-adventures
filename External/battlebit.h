@@ -1165,7 +1165,7 @@ namespace battlebit
     void Foo(OverlayApp* overlay)
     {
         overlay->Draw()->SetColor(D3DCOLOR_XRGB(255, 0, 0));
-        overlay->Draw()->FilledRect(0, 0, overlay->Width() * 0.5f, overlay->Height() * 0.5f);
+        //overlay->Draw()->FilledRect(0, 0, overlay->Width() * 0.5f, overlay->Height() * 0.5f);
 
         overlay->Draw()->Line(0, 0, overlay->Width(), overlay->Height());
         overlay->Draw()->Line(overlay->Width(), 0, 0, overlay->Height());
