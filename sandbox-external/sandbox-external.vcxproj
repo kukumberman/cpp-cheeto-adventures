@@ -152,6 +152,7 @@
     <ClInclude Include="List.h" />
     <ClInclude Include="MemoryContext.h" />
     <ClInclude Include="offsets.h" />
+    <ClInclude Include="Transform.h" />
     <ClInclude Include="utils.h" />
     <ClInclude Include="Vector3.h" />
   </ItemGroup>
