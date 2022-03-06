@@ -12,7 +12,7 @@ public:
 	List<T>(uintptr_t address)
 	{
 		uintptr_t arrayAddress = MemoryContext::Instance()->ReadPointer(address + 0x10);
-		m_Size = MemoryContext::Instance()->ReadPointer(address + 0x18);
+		m_Size = MemoryContext::Instance()->Read<int>(address + 0x18);
 
 		for (size_t i = 0; i < m_Size; i++)
 		{
