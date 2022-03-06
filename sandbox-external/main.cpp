@@ -9,6 +9,7 @@
 #include "List.h"
 #include "Dictionary.h"
 #include "Vector3.h"
+#include "Transform.h"
 
 MemoryContext* MemoryContext::s_Instance = nullptr;
 
@@ -182,11 +183,34 @@ int main()
 
     printf("%llx %llx\n", sandboxInstanceBase, sandboxInternal);
     
-    uintptr_t gameobject = MemoryContext::Instance()->ReadPointer(sandboxInternal + 0x30);
+    uintptr_t gameobject = MemoryContext::Instance()->ReadPointer(sandboxInternal + offsets::Component_GameObject);
     
     GameObject go(gameobject);
     
     std::cout << go.ToString() << std::endl;
+
+    List<uintptr_t> active_one(MemoryContext::Instance()->ReadPointer(sandboxInstanceBase + sandbox::ListActiveGameObjects));
+    GameObject sphere = GameObject(MemoryContext::Instance()->ReadPointer(active_one.At(3) + 0x10));
+
+    std::cout << sphere.ToString() << std::endl;
+
+    auto sandboxTransform = Transform(go.GetComponent(0));
+    auto sphereTranform = Transform(sphere.GetComponent(0));
+
+    auto sphereAsChild = sandboxTransform.GetChild(0);
+
+    /*printf("transform sandbox: %llx\n", transform);
+    printf("transform sphere: %llx\n", sphereTr);
+    printf("child of sandbox: %llx\n", sphereTrAsChild);
+    std::cout << (sphereTr == sphereTrAsChild) << std::endl;*/
+
+    auto a = sandboxTransform.GameObject();
+    auto b = sphereTranform.GameObject();
+    
+    std::cout << a.ToString() << std::endl;
+    std::cout << b.ToString() << std::endl;
+
+    return 0;
 
     PrintGameObjectComponents(gameobject);
 
