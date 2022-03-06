@@ -16,3 +16,14 @@ namespace offsets
     constexpr ptrdiff_t Camera_ViewMatrix = 0xDC;
     constexpr ptrdiff_t Camera_FieldOfView = 0x15C;
 }
+
+namespace sandbox
+{
+    constexpr ptrdiff_t ListActiveGameObjects = 0x18;
+    constexpr ptrdiff_t StringValue = 0x40;
+    constexpr ptrdiff_t Camera = 0x60;
+    constexpr ptrdiff_t IntArray = 0x50;
+    constexpr ptrdiff_t FloatList = 0x58;
+    constexpr ptrdiff_t Dict = 0x70;
+    constexpr ptrdiff_t Dict_2 = 0x78;
+}
