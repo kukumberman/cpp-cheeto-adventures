@@ -76,4 +76,8 @@ public:
 	static std::vector<uintptr_t> FindActiveObjects(int limit);
 
 	static std::vector<uintptr_t> FindTaggedObjects();
+
+	static std::vector<GameObject> FindGameObjectsWithTag(int16_t tag);
+
+	static bool FindMainCamera(GameObject& gameObject);
 };
