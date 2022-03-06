@@ -12,41 +12,105 @@
 
 MemoryContext* MemoryContext::s_Instance = nullptr;
 
+uintptr_t g_GOM = 0x17E1BD8;
+
+const wchar_t* processName = L"...";
+
 uintptr_t GetSandboxInstance()
 {
     return 0;
 }
 
-int main()
+void PrintGOM()
 {
-    const wchar_t* processName = L"...";
+    std::vector<uintptr_t> active_two = GameObject::FindActiveObjects(20);
 
-    PROCESSENTRY32 process;
-    if (!FindProcess(processName, process))
+    for (size_t i = 0; i < active_two.size(); i++)
     {
-        std::cout << "process not found" << std::endl;
-        exit(1);
+        auto a = active_two.at(i);
+        auto go = GameObject(a);
+        printf("%d %llx %s\n", i, a, go.ToString().c_str());
     }
 
-    HANDLE handle = OpenProcess(PROCESS_ALL_ACCESS, 0, process.th32ProcessID);
-    MemoryContext memory = MemoryContext(handle);
+    printf("\n");
 
-    MemoryContext::Create(&memory);
+    /*
+    0 untagged
+    1 respawn
+    2 finish
+    3 editor only
+    5 main camera
+    6 player
+    7 game controller
+    */
 
-    uintptr_t sandboxInstanceBase = GetSandboxInstance();
+    auto tagged = GameObject::FindTaggedObjects();
 
-    MemoryContext::Instance()->Write<int>(sandboxInstanceBase + 0xB0, 500);
+    for (size_t i = 0; i < tagged.size(); i++)
+    {
+        auto a = tagged.at(i);
+        auto go = GameObject(a);
+        printf("%d %llx %s\n", i, a, go.ToString().c_str());
+    }
 
-    uintptr_t sandboxInternal = MemoryContext::Instance()->ReadPointer(sandboxInstanceBase + 0x10);
-    std::cout << std::hex << sandboxInternal << std::dec << std::endl;
-    
-    uintptr_t gameobject = MemoryContext::Instance()->ReadPointer(sandboxInternal + 0x30);
+    printf("\n");
 
-    GameObject go(gameobject);
-    std::cout << go.Name() << std::endl;
+    GameObject target = 0;
 
+    if (GameObject::FindByName("[Demo Sandbox]", target))
+    {
+        printf("%s \n", target.ToString().c_str());
+    }
+
+    if (GameObject::FindWithTag(7, target))
+    {
+        printf("%s \n", target.ToString().c_str());
+    }
+
+    printf("\n");
+}
+
+void PrintSandboxActiveObjects(uintptr_t instanceBase)
+{
+    List<uintptr_t> active_one(MemoryContext::Instance()->ReadPointer(instanceBase + sandbox::ListActiveGameObjects));
+
+    for (size_t i = 0; i < active_one.Size(); i++)
+    {
+        auto a = active_one.At(i);
+        if (a > 0)
+        {
+            auto b = MemoryContext::Instance()->ReadPointer(a + 0x10);
+            auto go = GameObject(b);
+            printf("%d %llx %s\n", i, a, go.ToString().c_str());
+        }
+    }
+
+    printf("\n");
+}
+
+void PrintSandbox(uintptr_t instanceBase)
+{
+    auto strAddr = MemoryContext::Instance()->Read<uintptr_t>(instanceBase + sandbox::StringValue);
+    std::cout << MemoryContext::Instance()->ReadUnicodeString(strAddr) << std::endl;
+
+    auto cameraField = MemoryContext::Instance()->ReadPointer(instanceBase + sandbox::Camera);
+    auto cameraInternal = MemoryContext::Instance()->ReadPointer(cameraField + 0x10);
+    Camera camera(cameraInternal);
+
+    std::cout << camera.FieldOfView() << std::endl;
+
+    Array<int> array(MemoryContext::Instance()->ReadPointer(instanceBase + sandbox::IntArray));
+
+    List<float> list(MemoryContext::Instance()->ReadPointer(instanceBase + sandbox::FloatList));
+
+    Dictionary<int, uintptr_t> dict1(MemoryContext::Instance()->ReadPointer(instanceBase + sandbox::Dict));
+
+    Dictionary<Vector3, float> dict2(MemoryContext::Instance()->ReadPointer(instanceBase + sandbox::Dict_2));
+}
+
+void PrintGameObjectComponents(uintptr_t gameobject)
+{
     int componentCount = MemoryContext::Instance()->Read<int>(gameobject + offsets::GameObject_ComponentCount);
-    std::cout << componentCount << std::endl;
 
     uintptr_t componentList = MemoryContext::Instance()->ReadPointer(gameobject + offsets::GameObject_ComponentList);
 
@@ -56,25 +120,54 @@ int main()
         componentAddress = MemoryContext::Instance()->ReadPointer(componentAddress);
         Component component = Component(componentAddress);
 
-        std::cout << component.Name() << std::endl;
+        printf("%d: %s\n", i, component.ToString().c_str());
+    }
+}
+
+int main()
+{
+    PROCESSENTRY32 process;
+    if (!FindProcess(processName, process))
+    {
+        std::cout << "process not found" << std::endl;
+        exit(1);
     }
 
-    // sandbox fields
+    MODULEENTRY32 unityPlayerModule;
+    if (!GetProcessModule(process.th32ProcessID, L"UnityPlayer.dll", unityPlayerModule))
+    {
+        std::cout << "module not found" << std::endl;
+        exit(1);
+    }
 
-    auto strAddr = MemoryContext::Instance()->Read<uintptr_t>(sandboxInstanceBase + 0x38);
-    std::cout << MemoryContext::Instance()->ReadUnicodeString(strAddr) << std::endl;
+    HANDLE handle = OpenProcess(PROCESS_ALL_ACCESS, 0, process.th32ProcessID);
+    MemoryContext memory = MemoryContext(handle);
 
-    auto cameraField = MemoryContext::Instance()->ReadPointer(sandboxInstanceBase + 0x58);
-    auto cameraInternal = MemoryContext::Instance()->ReadPointer(cameraField + 0x10);
-    Camera camera(cameraInternal);
+    MemoryContext::Create(&memory);
 
-    std::cout << camera.FieldOfView() << std::endl;
+    g_GOM = (uintptr_t)unityPlayerModule.modBaseAddr + g_GOM;
+    g_GOM = MemoryContext::Instance()->ReadPointer(g_GOM);
+    
+    uintptr_t sandboxInstanceBase = GetSandboxInstance();
 
-    Array<int> array(MemoryContext::Instance()->ReadPointer(sandboxInstanceBase + 0x48));
+    //PrintGOM();
+    //PrintSandboxActiveObjects(sandboxInstanceBase);
 
-    List<float> list(MemoryContext::Instance()->ReadPointer(sandboxInstanceBase + 0x50));
+    uintptr_t sandboxInternal = MemoryContext::Instance()->ReadPointer(sandboxInstanceBase + 0x10);
 
-    Dictionary<int, uintptr_t> dict1(MemoryContext::Instance()->ReadPointer(sandboxInstanceBase + 0x68));
+    printf("%llx %llx\n", sandboxInstanceBase, sandboxInternal);
+    
+    uintptr_t gameobject = MemoryContext::Instance()->ReadPointer(sandboxInternal + 0x30);
+    
+    GameObject go(gameobject);
+    
+    std::cout << go.ToString() << std::endl;
 
-    Dictionary<Vector3, float> dict2(MemoryContext::Instance()->ReadPointer(sandboxInstanceBase + 0x70));
+    PrintGameObjectComponents(gameobject);
+
+    PrintSandbox(sandboxInstanceBase);
+
+    auto sandbox = MemoryContext::Instance()->ReadPointer(go.GetComponent(1) + 0x28);
+
+    PrintSandbox(sandbox);
 }
