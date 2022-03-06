@@ -47,7 +47,7 @@ public:
 		ReadProcessMemory(m_Handle, (LPCVOID)address, buffer, size, nullptr);
 	}
 
-	intptr_t ReadPointer(uintptr_t address)
+	uintptr_t ReadPointer(uintptr_t address)
 	{
 		return Read<uintptr_t>(address);
 	}
