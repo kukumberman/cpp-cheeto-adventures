@@ -5,6 +5,10 @@ namespace offsets
 {
     constexpr ptrdiff_t Object_InstanceId = 0x8;
 
+    constexpr ptrdiff_t Component_GameObject = 0x30;
+
+    constexpr ptrdiff_t Transform_ChildCount = 0x80;
+
     constexpr ptrdiff_t GameObject_ComponentList = 0x30;
     constexpr ptrdiff_t GameObject_ComponentCount = 0x40;
     constexpr ptrdiff_t GameObject_Layer = 0x50;
