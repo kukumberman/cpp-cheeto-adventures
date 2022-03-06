@@ -25,11 +25,13 @@ void PrintGOM()
 {
     std::vector<uintptr_t> active_two = GameObject::FindActiveObjects(20);
 
+    printf("Active: %d\n", active_two.size());
+
     for (size_t i = 0; i < active_two.size(); i++)
     {
         auto a = active_two.at(i);
         auto go = GameObject(a);
-        printf("%d %llx %s\n", i, a, go.ToString().c_str());
+        printf("%d: %s\n", i, go.ToString().c_str());
     }
 
     printf("\n");
@@ -46,25 +48,48 @@ void PrintGOM()
 
     auto tagged = GameObject::FindTaggedObjects();
 
+    printf("All tagged: %d\n", tagged.size());
+
     for (size_t i = 0; i < tagged.size(); i++)
     {
         auto a = tagged.at(i);
         auto go = GameObject(a);
-        printf("%d %llx %s\n", i, a, go.ToString().c_str());
+        printf("%d: %s\n", i, go.ToString().c_str());
     }
 
     printf("\n");
+
+    std::cout << "Finding" << std::endl;
 
     GameObject target = 0;
 
     if (GameObject::FindByName("[Demo Sandbox]", target))
     {
-        printf("%s \n", target.ToString().c_str());
+        printf("Found by name: %s \n", target.ToString().c_str());
     }
 
     if (GameObject::FindWithTag(7, target))
     {
-        printf("%s \n", target.ToString().c_str());
+        printf("Found with tag: %s \n", target.ToString().c_str());
+    }
+
+    if (GameObject::FindMainCamera(target))
+    {
+        printf("Found main camera: %s \n", target.ToString().c_str());
+    }
+
+    printf("\n");
+
+    auto tag = 2;
+
+    auto taggedWithCertain = GameObject::FindGameObjectsWithTag(tag);
+    
+    printf("Tagged (%d): %d\n", tag, taggedWithCertain.size());
+
+    for (size_t i = 0; i < taggedWithCertain.size(); i++)
+    {
+        auto go = taggedWithCertain.at(i);
+        printf("%d: %s\n", i, go.ToString().c_str());
     }
 
     printf("\n");
@@ -150,8 +175,8 @@ int main()
     
     uintptr_t sandboxInstanceBase = GetSandboxInstance();
 
-    //PrintGOM();
-    //PrintSandboxActiveObjects(sandboxInstanceBase);
+    PrintGOM();
+    PrintSandboxActiveObjects(sandboxInstanceBase);
 
     uintptr_t sandboxInternal = MemoryContext::Instance()->ReadPointer(sandboxInstanceBase + 0x10);
 
