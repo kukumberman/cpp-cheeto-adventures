@@ -21,6 +21,11 @@ public:
 		}
 	}
 
+	T At(int index)
+	{
+		return m_Items[index];
+	}
+
 	int Size()
 	{
 		return m_Size;
