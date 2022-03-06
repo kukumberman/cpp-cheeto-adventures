@@ -2,9 +2,12 @@
 #include "MemoryContext.h"
 #include "offsets.h"
 
+extern uintptr_t g_GOM;
+
 class GameObject
 {
 private:
+	uintptr_t m_Address;
 	std::string m_Name;
 	uintptr_t m_ComponentList;
 	uintptr_t m_ComponentCount;
@@ -16,6 +19,13 @@ private:
 public:
 	GameObject(uintptr_t address)
 	{
+		if (address == 0)
+		{
+			return;
+		}
+
+		m_Address = address;
+
 		uintptr_t nameAddress = MemoryContext::Instance()->ReadPointer(address + offsets::GameObject_Name);
 		m_Name = MemoryContext::Instance()->ReadString(nameAddress);
 		m_ComponentList = MemoryContext::Instance()->ReadPointer(address + offsets::GameObject_ComponentList);
@@ -46,4 +56,24 @@ public:
 	{
 		return m_Name;
 	}
+
+	uint16_t Tag()
+	{
+		return m_Tag;
+	}
+
+	std::string ToString()
+	{
+		char buffer[128];
+		snprintf(buffer, sizeof(buffer), "%llx %s %d %d %d", m_Address, m_Name.c_str(), m_InstanceID, m_Tag, m_Layer);
+		return std::string(buffer);
+	}
+
+	static bool FindByName(std::string name, GameObject& gameObject);
+
+	static bool FindWithTag(uint16_t tag, GameObject& gameObject);
+
+	static std::vector<uintptr_t> FindActiveObjects(int limit);
+
+	static std::vector<uintptr_t> FindTaggedObjects();
 };
