@@ -1,0 +1,76 @@
+#include <iostream>
+#include "ProcessContext.h"
+
+int ErrorExit(const char* message)
+{
+    std::cout << message << std::endl;
+    return 0;
+}
+
+int main(int argc, char* argv[])
+{
+    if (argc < 3)
+    {
+        return ErrorExit("Invalid arguments");
+    }
+
+    char path[MAX_PATH];
+    GetFullPathNameA(argv[2], sizeof(path), path, nullptr);
+
+    struct stat buffer;
+    bool exists = (stat(path, &buffer) == 0);
+
+    if (!exists)
+    {
+        return ErrorExit("dll file not exists");
+    }
+
+    const char* processName = argv[1];
+    const char* dllPath = path;
+
+    ProcessContext process = ProcessContext(processName);
+    if (!process.isValid())
+    {
+        return ErrorExit("process not found");
+    }
+
+    HANDLE processHandle = OpenProcess(PROCESS_ALL_ACCESS, 0, process.Id());
+
+    void* address = VirtualAllocEx(processHandle, nullptr, MAX_PATH, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+
+    if (address == nullptr)
+    {
+        return ErrorExit("VirtualAllocEx failed");
+    }
+
+    if (!WriteProcessMemory(processHandle, address, dllPath, strlen(dllPath), nullptr))
+    {
+        return ErrorExit("WriteProcessMemory failed");
+    }
+
+    HANDLE threadHandle = CreateRemoteThread(processHandle, nullptr, 0, (LPTHREAD_START_ROUTINE)LoadLibraryA, address, 0, nullptr);
+
+    if (!threadHandle)
+    {
+        return ErrorExit("CreateRemoteThread failed");
+    }
+
+    WaitForSingleObject(threadHandle, INFINITE);
+
+    if (threadHandle)
+    {
+        CloseHandle(threadHandle);
+    }
+    
+    if (!VirtualFreeEx(processHandle, address, 0, MEM_RELEASE))
+    {
+        std::cout << "VirtualFreeEx failed" << std::endl;
+    }
+
+    if (processHandle)
+    {
+        CloseHandle(processHandle);
+    }
+
+    return ErrorExit("success!");
+}
