@@ -1,31 +1,23 @@
 #pragma once
 #include "MemoryContext.h"
 #include "offsets.h"
+#include "Object.h"
 
 extern uintptr_t g_GOM;
 
-class GameObject
+class GameObject : public Object
 {
 private:
-	uintptr_t m_Address;
 	std::string m_Name;
 	uintptr_t m_ComponentList;
 	uintptr_t m_ComponentCount;
 	uintptr_t m_Transform;
-	int m_InstanceID;
 	int16_t m_Tag;
 	int16_t m_Layer;
 
 public:
-	GameObject(uintptr_t address)
+	GameObject(uintptr_t address) : Object(address)
 	{
-		if (address == 0)
-		{
-			return;
-		}
-
-		m_Address = address;
-
 		uintptr_t nameAddress = MemoryContext::Instance()->ReadPointer(address + offsets::GameObject_Name);
 		m_Name = MemoryContext::Instance()->ReadString(nameAddress);
 		m_ComponentList = MemoryContext::Instance()->ReadPointer(address + offsets::GameObject_ComponentList);
@@ -35,9 +27,6 @@ public:
 		// unsure about types
 		m_Tag = MemoryContext::Instance()->Read<int16_t>(address + offsets::GameObject_Tag);
 		m_Layer = MemoryContext::Instance()->Read<int16_t>(address + offsets::GameObject_Layer);
-
-		// each object has instanceId
-		m_InstanceID = MemoryContext::Instance()->Read<int>(address + offsets::Object_InstanceId);
 	}
 
 	uintptr_t GetComponent(size_t index)
@@ -62,7 +51,7 @@ public:
 		return m_Tag;
 	}
 
-	std::string ToString()
+	std::string ToString() override
 	{
 		char buffer[128];
 		snprintf(buffer, sizeof(buffer), "%llx %s %d %d %d", m_Address, m_Name.c_str(), m_InstanceID, m_Tag, m_Layer);

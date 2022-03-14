@@ -1,17 +1,14 @@
 #pragma once
 #include "MemoryContext.h"
-#include "GameObject.h"
+#include "Component.h"
 
-class Transform
+class Transform : public Component
 {
-	uintptr_t m_Address;
     int m_ChildCount;
 
 public:
-	Transform(uintptr_t address)
+	Transform(uintptr_t address) : Component(address)
 	{
-		m_Address = address;
-
         m_ChildCount = MemoryContext::Instance()->Read<int>(m_Address + offsets::Transform_ChildCount);
 	}
 
@@ -37,11 +34,5 @@ public:
     int ChildCount()
     {
         return m_ChildCount;
-    }
-
-    GameObject GameObject()
-    {
-        // each component has gameObject
-        return MemoryContext::Instance()->ReadPointer(m_Address + offsets::Component_GameObject);
     }
 };
