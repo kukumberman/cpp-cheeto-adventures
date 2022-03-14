@@ -60,8 +60,11 @@ void PrintGOM()
 
     printf("\n");
 
+    return;
+
     std::cout << "Finding" << std::endl;
 
+    // todo: fix if address is 0
     GameObject target = 0;
 
     if (GameObject::FindByName("[Demo Sandbox]", target))
