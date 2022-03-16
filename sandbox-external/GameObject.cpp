@@ -27,7 +27,7 @@ struct game_object_manager_t
     uint64_t activeObjects; // 0x28
 };
 
-bool GameObject::FindByName(std::string name, GameObject& gameObject)
+GameObject GameObject::FindByName(std::string name)
 {
     // Iterate active nodes
     auto active_node = MemoryContext::Instance()->ReadPointer(g_GOM + O_GOM_ACTIVE_NODES);
@@ -45,8 +45,7 @@ bool GameObject::FindByName(std::string name, GameObject& gameObject)
             // Check GameObject for matching name
             if (current.Name().find(name) != std::string::npos)
             {
-                gameObject = current;
-                return true;
+                return current;
             }
 
             active_node = MemoryContext::Instance()->ReadPointer(active_node + O_GOM_NODE_NEXT);
@@ -70,8 +69,7 @@ bool GameObject::FindByName(std::string name, GameObject& gameObject)
         // Check GameObjet for matching name
         if (current.Name().find(name) != std::string::npos)
         {
-            gameObject = current;
-            return true;
+            return current;
         }
 
         tagged_node = MemoryContext::Instance()->ReadPointer(tagged_node + O_GOM_NODE_NEXT);
@@ -80,7 +78,7 @@ bool GameObject::FindByName(std::string name, GameObject& gameObject)
     return false;
 }
 
-bool GameObject::FindWithTag(uint16_t tag, GameObject& gameObject)
+GameObject GameObject::FindWithTag(uint16_t tag)
 {
     auto tagged_node = MemoryContext::Instance()->ReadPointer(g_GOM + O_GOM_TAGGED_NODES);
 
@@ -97,8 +95,7 @@ bool GameObject::FindWithTag(uint16_t tag, GameObject& gameObject)
 
         if (current.Tag() == tag)
         {
-            gameObject = current;
-            return true;
+            return current;
         }
 
         tagged_node = MemoryContext::Instance()->ReadPointer(tagged_node + O_GOM_NODE_NEXT);
@@ -197,7 +194,7 @@ std::vector<GameObject> GameObject::FindGameObjectsWithTag(int16_t tag)
     return tagged_objects;
 }
 
-bool GameObject::FindMainCamera(GameObject& gameObject)
+GameObject GameObject::FindMainCamera()
 {
     const auto camera_tagged_node = MemoryContext::Instance()->ReadPointer(g_GOM + O_GOM_MAINCAMERA_TAGGED_NODES);
 
@@ -217,8 +214,7 @@ bool GameObject::FindMainCamera(GameObject& gameObject)
         // only 1 camera with tag at same moment?
         if (current.Tag() == 5)
         {
-            gameObject = current;
-            return true;
+            return current;
         }
 
         camera_node = MemoryContext::Instance()->ReadPointer(camera_node + O_GOM_NODE_NEXT);

@@ -1,6 +1,5 @@
 #pragma once
 #include "MemoryContext.h"
-#include "offsets.h"
 #include "Object.h"
 
 extern uintptr_t g_GOM;
@@ -10,18 +9,23 @@ class GameObject : public Object
 private:
 	std::string m_Name;
 	uintptr_t m_ComponentList;
-	uintptr_t m_ComponentCount;
+	int m_ComponentCount;
 	uintptr_t m_Transform;
 	int16_t m_Tag;
 	int16_t m_Layer;
 
 public:
+	GameObject()
+	{
+		m_Address = 0;
+	}
+
 	GameObject(uintptr_t address) : Object(address)
 	{
 		uintptr_t nameAddress = MemoryContext::Instance()->ReadPointer(address + offsets::GameObject_Name);
 		m_Name = MemoryContext::Instance()->ReadString(nameAddress);
 		m_ComponentList = MemoryContext::Instance()->ReadPointer(address + offsets::GameObject_ComponentList);
-		m_ComponentCount = MemoryContext::Instance()->ReadPointer(address + offsets::GameObject_ComponentCount);
+		m_ComponentCount = MemoryContext::Instance()->Read<int>(address + offsets::GameObject_ComponentCount);
 		m_Transform = GetComponent(0);
 		
 		// unsure about types
@@ -34,6 +38,11 @@ public:
 		uintptr_t componentAddress = m_ComponentList + 0x8 + index * 0x10;
 
 		return MemoryContext::Instance()->ReadPointer(componentAddress);
+	}
+
+	int ComponentCount()
+	{
+		return m_ComponentCount;
 	}
 
 	uintptr_t Transform()
@@ -58,9 +67,9 @@ public:
 		return std::string(buffer);
 	}
 
-	static bool FindByName(std::string name, GameObject& gameObject);
+	static GameObject FindByName(std::string name);
 
-	static bool FindWithTag(uint16_t tag, GameObject& gameObject);
+	static GameObject FindWithTag(uint16_t tag);
 
 	static std::vector<uintptr_t> FindActiveObjects(int limit);
 
@@ -68,5 +77,5 @@ public:
 
 	static std::vector<GameObject> FindGameObjectsWithTag(int16_t tag);
 
-	static bool FindMainCamera(GameObject& gameObject);
+	static GameObject FindMainCamera();
 };
