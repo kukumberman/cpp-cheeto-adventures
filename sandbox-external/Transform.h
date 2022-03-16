@@ -1,6 +1,7 @@
 #pragma once
 #include "MemoryContext.h"
 #include "Component.h"
+#include "Vector3.h"
 
 class Transform : public Component
 {
@@ -35,4 +36,11 @@ public:
     {
         return m_ChildCount;
     }
+
+    Vector3 GetPosition()
+    {
+        return GetPosition(m_Address);
+    }
+
+    static Vector3 GetPosition(uintptr_t transformInternal);
 };
