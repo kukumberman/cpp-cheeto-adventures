@@ -60,24 +60,25 @@ void PrintGOM()
 
     printf("\n");
 
-    return;
-
     std::cout << "Finding" << std::endl;
 
     // todo: fix if address is 0
-    GameObject target = 0;
+    GameObject target = GameObject();
 
-    if (GameObject::FindByName("[Demo Sandbox]", target))
+    target = GameObject::FindByName("[Demo Sandbox]");
+    if (target)
     {
         printf("Found by name: %s \n", target.ToString().c_str());
     }
 
-    if (GameObject::FindWithTag(7, target))
+    target = GameObject::FindWithTag(7);
+    if (target)
     {
         printf("Found with tag: %s \n", target.ToString().c_str());
     }
 
-    if (GameObject::FindMainCamera(target))
+    target = GameObject::FindMainCamera();
+    if (target)
     {
         printf("Found main camera: %s \n", target.ToString().c_str());
     }
@@ -127,6 +128,10 @@ void PrintSandbox(uintptr_t instanceBase)
     Camera camera(cameraInternal);
 
     std::cout << camera.FieldOfView() << std::endl;
+
+    auto targetTransform = MemoryContext::Instance()->ReadPointer(instanceBase + 0x38);
+    auto targetTransformInternal = MemoryContext::Instance()->ReadPointer(targetTransform + 0x10);
+    std::cout << std::hex << targetTransformInternal << std::dec << std::endl;
 
     Array<int> array(MemoryContext::Instance()->ReadPointer(instanceBase + sandbox::IntArray));
 
@@ -189,11 +194,11 @@ int main()
     uintptr_t gameobject = MemoryContext::Instance()->ReadPointer(sandboxInternal + offsets::Component_GameObject);
     
     GameObject go(gameobject);
-    
     std::cout << go.ToString() << std::endl;
 
     List<uintptr_t> active_one(MemoryContext::Instance()->ReadPointer(sandboxInstanceBase + sandbox::ListActiveGameObjects));
     GameObject sphere = GameObject(MemoryContext::Instance()->ReadPointer(active_one.At(3) + 0x10));
+    //GameObject sphere = GameObject::FindByName("Sphere");
 
     std::cout << sphere.ToString() << std::endl;
 
@@ -202,16 +207,27 @@ int main()
 
     auto sphereAsChild = sandboxTransform.GetChild(0);
 
-    /*printf("transform sandbox: %llx\n", transform);
-    printf("transform sphere: %llx\n", sphereTr);
-    printf("child of sandbox: %llx\n", sphereTrAsChild);
-    std::cout << (sphereTr == sphereTrAsChild) << std::endl;*/
+    printf("%llx\n", sphereTranform.Address());
+    printf("%llx\n", sphereAsChild);
 
-    auto a = sandboxTransform.GameObject();
+    auto pos = sphereTranform.GetPosition();
+    auto tagged_obj = GameObject::FindWithTag(20001);
+    //tagged_obj = GameObject::FindByName("New tag (2)"); // <- produces nullpeter (uncorrect address)
+    pos = Transform(tagged_obj.GetComponent(0)).GetPosition();
+    auto t = pos;
+
+    /*auto a = sandboxTransform.GameObject();
     auto b = sphereTranform.GameObject();
     
     std::cout << a.ToString() << std::endl;
-    std::cout << b.ToString() << std::endl;
+    std::cout << b.ToString() << std::endl;*/
+
+    PrintGameObjectComponents(gameobject);
+    PrintGameObjectComponents(go.Address());
+    PrintGameObjectComponents(sphere.Address());
+    PrintGameObjectComponents(GameObject::FindMainCamera().Address());
+
+    //uintptr_t meshRenderer = sphere.GetComponent(2);
 
     return 0;
 
