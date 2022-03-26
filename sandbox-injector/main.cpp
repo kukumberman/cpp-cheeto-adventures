@@ -7,34 +7,9 @@ int ErrorExit(const char* message)
     return 0;
 }
 
-int main(int argc, char* argv[])
+int InjectViaLoadLibrary(int processId, const char* dllPath)
 {
-    if (argc < 3)
-    {
-        return ErrorExit("Invalid arguments");
-    }
-
-    char path[MAX_PATH];
-    GetFullPathNameA(argv[2], sizeof(path), path, nullptr);
-
-    struct stat buffer;
-    bool exists = (stat(path, &buffer) == 0);
-
-    if (!exists)
-    {
-        return ErrorExit("dll file not exists");
-    }
-
-    const char* processName = argv[1];
-    const char* dllPath = path;
-
-    ProcessContext process = ProcessContext(processName);
-    if (!process.isValid())
-    {
-        return ErrorExit("process not found");
-    }
-
-    HANDLE processHandle = OpenProcess(PROCESS_ALL_ACCESS, 0, process.Id());
+    HANDLE processHandle = OpenProcess(PROCESS_ALL_ACCESS, 0, processId);
 
     void* address = VirtualAllocEx(processHandle, nullptr, MAX_PATH, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
 
@@ -73,4 +48,34 @@ int main(int argc, char* argv[])
     }
 
     return ErrorExit("success!");
+}
+
+int main(int argc, char* argv[])
+{
+    if (argc < 3)
+    {
+        return ErrorExit("Invalid arguments");
+    }
+
+    char path[MAX_PATH];
+    GetFullPathNameA(argv[2], sizeof(path), path, nullptr);
+
+    struct stat buffer;
+    bool exists = (stat(path, &buffer) == 0);
+
+    if (!exists)
+    {
+        return ErrorExit("dll file not exists");
+    }
+
+    const char* processName = argv[1];
+    const char* dllPath = path;
+
+    ProcessContext process = ProcessContext(processName);
+    if (!process.isValid())
+    {
+        return ErrorExit("process not found");
+    }
+
+    return InjectViaLoadLibrary(process.Id(), dllPath);
 }
