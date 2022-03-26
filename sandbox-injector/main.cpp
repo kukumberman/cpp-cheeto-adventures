@@ -1,6 +1,9 @@
 #include <iostream>
 #include "ProcessContext.h"
 
+#define PRINT(...) printf(__VA_ARGS__)
+#define PRINT_LINE(format, ...) printf(format "\n", __VA_ARGS__)
+
 int ErrorExit(const char* message)
 {
     std::cout << message << std::endl;
@@ -50,6 +53,12 @@ int InjectViaLoadLibrary(int processId, const char* dllPath)
     return ErrorExit("success!");
 }
 
+/*
+0: path injector executable (not used)
+1: process name
+2: path to dll
+3: inject mode (not used at the moment)
+*/
 int main(int argc, char* argv[])
 {
     if (argc < 3)
