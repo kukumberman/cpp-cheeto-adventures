@@ -22,7 +22,7 @@
     <VCProjectVersion>16.0</VCProjectVersion>
     <Keyword>Win32Proj</Keyword>
     <ProjectGuid>{40ee4c64-8809-4823-a03d-6241407e9d38}</ProjectGuid>
-    <RootNamespace>External</RootNamespace>
+    <RootNamespace>battlebitexternal</RootNamespace>
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
     <ProjectName>battlebit-external</ProjectName>
   </PropertyGroup>
